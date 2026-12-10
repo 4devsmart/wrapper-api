@@ -23,10 +23,13 @@ const secaoACBr = "NFSe"
 //
 // É um documento multi-provedor (o município decide o layout), sem validação
 // de regras de negócio na lib, e com PDF recuperável pela chave.
-type Modulo struct{ svc acbr.NFSeServico }
+//
+// O módulo é só a borda HTTP: lê o pedido, chama o Operador e escreve a
+// resposta. A decisão mora no Operador.
+type Modulo struct{ svc *Operador }
 
 // NovoModulo liga o módulo ao binding.
-func NovoModulo(svc acbr.NFSeServico) *Modulo { return &Modulo{svc: svc} }
+func NovoModulo(lib acbr.NFSeServico) *Modulo { return &Modulo{svc: NovoOperador(lib)} }
 
 // Nome é o prefixo das rotas do módulo: /v1/nfse.
 func (m *Modulo) Nome() string { return "nfse" }
@@ -42,11 +45,11 @@ func (m *Modulo) Capacidades() []string {
 // Registrar monta as rotas do módulo no roteador do servidor.
 func (m *Modulo) Registrar(r modulo.Router) {
 	// Gerar: monta o XML da DPS. Sem certificado, sem rede.
-	r.HandleFunc("POST /xml", operacao("xml", m.handleXML))
+	r.HandleFunc("POST /xml", operacao("xml", atender(m.svc.GerarXML, statusOK)))
 	// Transmitir: assina e envia. É aqui que o certificado entra.
-	r.HandleFunc("POST /transmissao", operacao("transmissao", m.handleTransmissao))
+	r.HandleFunc("POST /transmissao", operacao("transmissao", atender(m.svc.Transmitir, statusDaTransmissao)))
 	// Desfecho de um lote assíncrono, pelo protocolo que a transmissão devolveu.
-	r.HandleFunc("POST /transmissao/lote", operacao("lote", m.handleLote))
+	r.HandleFunc("POST /transmissao/lote", operacao("lote", atender(m.svc.ConsultarLote, statusDaTransmissao)))
 	// Eventos (cancelamento e substituição): chamada única.
 	r.HandleFunc("POST /eventos/{tipo}", operacao("evento", m.handleEvento))
 	// Consultas ao provedor: POST porque levam o certificado no corpo.
@@ -61,6 +64,30 @@ func (m *Modulo) Registrar(r modulo.Router) {
 	// como o cliente descobre, ANTES de emitir, se o município é atendido.
 	r.HandleFunc("GET /municipios/{codigo}", m.handleMunicipio)
 }
+
+// atender liga uma operação do Operador a um handler: lê o pedido, chama e
+// responde com o status que a resposta pede.
+func atender[P, R any](op func(context.Context, P) (R, error), status func(R) int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var p P
+		if err := httpx.LerJSON(r, &p); err != nil {
+			httpx.ResponderErro(w, err)
+			return
+		}
+		resp, err := op(r.Context(), p)
+		if err != nil {
+			httpx.ResponderErro(w, err)
+			return
+		}
+		httpx.JSON(w, status(resp), resp)
+	}
+}
+
+// statusOK é o status das operações que só falham por erro.
+func statusOK[R any](R) int { return http.StatusOK }
+
+// statusDaTransmissao é o status do desfecho: rejeitado é 422, processando 202.
+func statusDaTransmissao(r RespostaTransmissao) int { return fiscal.StatusDoDesfecho(r.Status) }
 
 // --- gerar o XML -----------------------------------------------------------
 
@@ -77,73 +104,6 @@ type RespostaXML struct {
 	Layout    string           `json:"layout"`
 	Provedor  string           `json:"provedor,omitempty"`
 	Validacao fiscal.Validacao `json:"validacao"`
-}
-
-func (m *Modulo) handleXML(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	var p DPSPedido
-	if err := httpx.LerJSON(r, &p); err != nil {
-		httpx.ResponderErro(w, err)
-		return
-	}
-	cnpj := fiscal.SoDigitos(fiscal.Primeiro(p.InfDPS.Prest.CNPJ, p.InfDPS.Prest.CPF))
-	if cnpj == "" {
-		httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", "infDPS.prest.CNPJ é obrigatório")
-		return
-	}
-	cmun := MunicipioDoPedido(p)
-	rota, err := m.rota(ctx, cmun)
-	if err != nil {
-		httpx.ResponderErro(w, err)
-		return
-	}
-	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
-		httpx.ResponderErro(w, err)
-		return
-	}
-	if msg := ValidarDPSDoMunicipio(cmun, p); msg != "" {
-		httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", msg)
-		return
-	}
-	rota = rota.DaEmissao(p)
-	registrarRota(ctx, rota, p.Ambiente)
-	layout := rota.Layout
-
-	t := m.sessao(cnpj, rota.Sessao, p.InfDPS.Prest.Pessoa, p.Ambiente, fiscal.Certificado{}, Credenciais{})
-	xml, val, res, err := fiscal.Montar(m.svc, t, ToINIDoLayout(layout, p))
-	if err != nil {
-		m.responderErro(ctx, w, res, err)
-		return
-	}
-	if strings.TrimSpace(xml) == "" {
-		httpx.ErroDetalhado(w, http.StatusUnprocessableEntity, "xml_nao_montado",
-			"a lib não produziu XML a partir do pedido", map[string]any{"resposta": res.Resposta})
-		return
-	}
-	if raiz, _ := RaizDoXML(xml); !LayoutConfere(layout, raiz) {
-		slog.Error("nfse: XML gerado fora do layout do município",
-			"municipio", cmun, "provedor", rota.Provedor(),
-			"layout", layout, "raiz", raiz.Nome, "namespace", raiz.Namespace)
-		httpx.ErroDetalhado(w, http.StatusInternalServerError, "layout_divergente",
-			"o XML gerado não é do layout do município; nada foi devolvido para não ser transmitido",
-			map[string]any{"municipio": cmun, "provedor": rota.Provedor(),
-				"layout": layout, "raiz": raiz})
-		return
-	}
-	httpx.JSON(w, http.StatusOK, RespostaXML{
-		IDdps:     IDdoXML(xml),
-		XMLBase64: fiscal.Base64(xml),
-		// O provedor assina a DPS dentro do envio: a NFS-e não expõe assinatura
-		// separada. Dizer a verdade aqui evita que
-		// o cliente arquive isto achando que é documento assinado.
-		Assinado: false,
-		Layout:   string(layout),
-		Provedor: rota.Provedor(),
-		// Validacao.Suportada virá false: o ACBrNFSeX não exporta validação de
-		// regras de negócio. Fingir "ok" seria mentir
-		// sobre a garantia que o cliente tem em mãos.
-		Validacao: val,
-	})
 }
 
 // --- transmitir -----------------------------------------------------
@@ -201,58 +161,6 @@ type RespostaTransmissao struct {
 	Alertas           []Mensagem `json:"alertas,omitempty"`
 }
 
-func (m *Modulo) handleTransmissao(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	var p PedidoTransmissao
-	if err := httpx.LerJSON(r, &p); err != nil {
-		httpx.ResponderErro(w, err)
-		return
-	}
-	xml, err := fiscal.XMLdeBase64("xml_b64", p.XMLBase64)
-	if err != nil {
-		httpx.ResponderErro(w, err)
-		return
-	}
-	if err := p.Certificado.Validar(); err != nil {
-		httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", err.Error())
-		return
-	}
-	rota, err := m.rota(ctx, p.Municipio)
-	if err != nil {
-		httpx.ResponderErro(w, err)
-		return
-	}
-
-	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
-		httpx.ResponderErro(w, err)
-		return
-	}
-	ambiente := fiscal.Primeiro(fiscal.AmbienteDoXML(xml), p.Ambiente)
-	rota = rota.DaDPSPronta(xml)
-	registrarRota(ctx, rota, ambiente)
-	t := m.sessaoDoEmitente(p.Emitente, rota.Sessao, ambiente, p.Certificado, p.Credenciais)
-
-	res, err := m.svc.Transmitir(t, xml)
-	if err != nil {
-		m.responderErro(ctx, w, res, err)
-		return
-	}
-	if m.naoSuportada(ctx, w, t, rota.Sessao, res.Resposta, "emissão") {
-		return
-	}
-
-	e := ParseEnvio(res.Resposta)
-	resp := RespostaTransmissao{
-		Numero: e.Numero, Chave: chaveDaEmissao(e, res.XML), CodigoVerificacao: e.CodigoVerificacao,
-		Protocolo: e.Protocolo, Situacao: e.Situacao,
-		Status:    statusEmissao(e),
-		XMLBase64: fiscal.Base64(res.XML),
-		Erros:     e.Erros, Alertas: e.Alertas,
-	}
-	registrarDesfecho(ctx, resp.Status, e.Erros)
-	httpx.JSON(w, fiscal.StatusDoDesfecho(resp.Status), resp)
-}
-
 // statusEmissao traduz a Emissao no vocabulário comum aos módulos.
 func statusEmissao(e Emissao) string {
 	switch {
@@ -265,47 +173,6 @@ func statusEmissao(e Emissao) string {
 	default:
 		return "erro"
 	}
-}
-
-// handleLote devolve o desfecho de um lote assíncrono no mesmo formato da
-// transmissão: é a segunda metade dela. O cliente que recebeu "processando"
-// chama isto com o protocolo até ter autorizado ou rejeitado.
-//
-// Na autorização o XML é o da NFS-e que o provedor devolveu na consulta, e não
-// o do RPS enviado: é o documento que se guarda e de onde sai o DANFSE.
-func (m *Modulo) handleLote(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	p, t, ok := m.lerConsulta(w, r)
-	if !ok {
-		return
-	}
-	if strings.TrimSpace(p.Protocolo) == "" && strings.TrimSpace(p.NumeroLote) == "" {
-		httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio",
-			"protocolo (devolvido pela transmissão) é obrigatório")
-		return
-	}
-	res, err := m.svc.ConsultarLoteRps(t, p.Protocolo, p.NumeroLote)
-	if err != nil {
-		m.responderErro(ctx, w, res, err)
-		return
-	}
-	if m.naoSuportada(ctx, w, t, p.Municipio, res.Resposta, "consulta de lote") {
-		return
-	}
-	l := ParseLoteRps(res.Resposta)
-	resp := RespostaTransmissao{
-		Numero: l.Numero, CodigoVerificacao: l.CodigoVerificacao,
-		Protocolo: fiscal.Primeiro(l.Protocolo, p.Protocolo),
-		Situacao:  l.DescSituacao,
-		Status:    l.Status(),
-		Erros:     l.Erros, Alertas: l.Alertas,
-	}
-	if resp.Status == "autorizado" {
-		resp.XMLBase64 = fiscal.Base64(res.XML)
-		resp.Chave = ChaveDoXML(res.XML)
-	}
-	registrarDesfecho(ctx, resp.Status, l.Erros)
-	httpx.JSON(w, fiscal.StatusDoDesfecho(resp.Status), resp)
 }
 
 // --- eventos ----------------------------------------------------------------
@@ -360,7 +227,7 @@ func (m *Modulo) handleEvento(w http.ResponseWriter, r *http.Request) {
 		httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", err.Error())
 		return
 	}
-	rota, err := m.rota(ctx, p.Municipio)
+	rota, err := m.svc.rota(ctx, p.Municipio)
 	if err != nil {
 		httpx.ResponderErro(w, err)
 		return
@@ -373,7 +240,7 @@ func (m *Modulo) handleEvento(w http.ResponseWriter, r *http.Request) {
 	registrarRota(ctx, rota, p.Ambiente)
 	layout := rota.Layout
 	p.Municipio = rota.Sessao
-	t := m.sessaoDoEmitente(p.Emitente, p.Municipio, p.Ambiente,
+	t := m.svc.sessaoDoEmitente(p.Emitente, p.Municipio, p.Ambiente,
 		p.Certificado, p.Credenciais)
 
 	if tipo == "substituicao" {
@@ -418,7 +285,7 @@ func (m *Modulo) cancelar(ctx context.Context, w http.ResponseWriter, t acbr.Ses
 		return
 	}
 
-	res, err := m.svc.Cancelar(t, ToINICancelamento(p.Chave, p.Municipio, e))
+	res, err := m.svc.lib.Cancelar(t, ToINICancelamento(p.Chave, p.Municipio, e))
 	if err != nil {
 		m.responderErro(ctx, w, res, err)
 		return
@@ -459,7 +326,7 @@ func (m *Modulo) cancelarPorEvento(ctx context.Context, w http.ResponseWriter, t
 		httpx.ErroJSON(w, http.StatusBadRequest, "pedido_invalido", msg)
 		return
 	}
-	res, err := m.svc.EnviarEvento(t, ToINIEvento(EventoPN{
+	res, err := m.svc.lib.EnviarEvento(t, ToINIEvento(EventoPN{
 		Chave:     p.Chave,
 		TpEvento:  TpEventoCancelamento,
 		TpAmb:     fiscal.TpAmb(p.Ambiente),
@@ -517,7 +384,7 @@ func (m *Modulo) substituir(ctx context.Context, w http.ResponseWriter, t acbr.S
 		CodigoCancelamento: fiscal.Primeiro(e.Codigo, "1"),
 		MotivoCancelamento: e.Motivo,
 	}
-	res, err := m.svc.SubstituirNFSe(t, ToINIDoLayout(layout, e.DPS), sub)
+	res, err := m.svc.lib.SubstituirNFSe(t, ToINIDoLayout(layout, e.DPS), sub)
 	if err != nil {
 		m.responderErro(ctx, w, res, err)
 		return
@@ -544,7 +411,7 @@ func (m *Modulo) substituirPorDPS(ctx context.Context, w http.ResponseWriter, t 
 		httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", msg)
 		return
 	}
-	res, err := m.svc.Emitir(t, ToINISubstituicaoPN(e))
+	res, err := m.svc.lib.Emitir(t, ToINISubstituicaoPN(e))
 	if err != nil {
 		m.responderErro(ctx, w, res, err)
 		return
@@ -600,7 +467,7 @@ func (m *Modulo) handleConsulta(w http.ResponseWriter, r *http.Request) {
 		httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", "chave é obrigatória")
 		return
 	}
-	res, err := m.svc.Consultar(t, p.Chave)
+	res, err := m.svc.lib.Consultar(t, p.Chave)
 	m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 }
 
@@ -627,14 +494,14 @@ func (m *Modulo) handleConsultaDPS(w http.ResponseWriter, r *http.Request) {
 	rota, _ := RotaDoMunicipio(p.Municipio)
 	rotas := rota.RotasDaConsultaDPS()
 	for _, rt := range rotas[:len(rotas)-1] {
-		tn := m.sessaoDoEmitente(p.Emitente, rt.Sessao, p.Ambiente, p.Certificado, p.Credenciais)
-		if res, err := m.svc.ConsultarDPSPorChave(tn, chave); err == nil && reChaveNaResposta.MatchString(res.Resposta) {
+		tn := m.svc.sessaoDoEmitente(p.Emitente, rt.Sessao, p.Ambiente, p.Certificado, p.Credenciais)
+		if res, err := m.svc.lib.ConsultarDPSPorChave(tn, chave); err == nil && reChaveNaResposta.MatchString(res.Resposta) {
 			registrarRota(ctx, rt, p.Ambiente)
 			m.responderConsulta(ctx, w, tn, rt.Sessao, res, nil)
 			return
 		}
 	}
-	res, err := m.svc.ConsultarDPSPorChave(t, chave)
+	res, err := m.svc.lib.ConsultarDPSPorChave(t, chave)
 	m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 }
 
@@ -655,27 +522,27 @@ func (m *Modulo) handleConsultas(w http.ResponseWriter, r *http.Request) {
 			httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", "numero é obrigatório")
 			return
 		}
-		res, err := m.svc.ConsultarPorNumero(t, p.Numero, pagina)
+		res, err := m.svc.lib.ConsultarPorNumero(t, p.Numero, pagina)
 		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	case "faixa":
 		if p.Numero == "" || p.NumeroFinal == "" {
 			httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", "numero e numero_final são obrigatórios")
 			return
 		}
-		res, err := m.svc.ConsultarPorFaixa(t, p.Numero, p.NumeroFinal, pagina)
+		res, err := m.svc.lib.ConsultarPorFaixa(t, p.Numero, p.NumeroFinal, pagina)
 		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	case "rps":
 		if p.Numero == "" {
 			httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", "numero (do RPS) é obrigatório")
 			return
 		}
-		res, err := m.svc.ConsultarPorRps(t, p.Numero, p.Serie, p.Tipo, p.CodigoVerificacao)
+		res, err := m.svc.lib.ConsultarPorRps(t, p.Numero, p.Serie, p.Tipo, p.CodigoVerificacao)
 		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	case "situacao":
-		res, err := m.svc.ConsultarSituacao(t, p.Protocolo, p.NumeroLote)
+		res, err := m.svc.lib.ConsultarSituacao(t, p.Protocolo, p.NumeroLote)
 		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	case "lote-rps":
-		res, err := m.svc.ConsultarLoteRps(t, p.Protocolo, p.NumeroLote)
+		res, err := m.svc.lib.ConsultarLoteRps(t, p.Protocolo, p.NumeroLote)
 		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	default:
 		httpx.ErroJSON(w, http.StatusNotFound, "consulta_desconhecida",
@@ -699,7 +566,12 @@ func (m *Modulo) handleConsultas(w http.ResponseWriter, r *http.Request) {
 func (m *Modulo) handleDistribuicao(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var p PedidoConsulta
-	if !m.lerPedidoConsulta(w, r, &p) {
+	if err := httpx.LerJSON(r, &p); err != nil {
+		httpx.ResponderErro(w, err)
+		return
+	}
+	if err := validarCertificado(p.Certificado); err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
@@ -709,16 +581,16 @@ func (m *Modulo) handleDistribuicao(w http.ResponseWriter, r *http.Request) {
 	rota, ok := RotaDoMunicipio(p.Municipio)
 	if ok {
 		registrarRota(ctx, rota, p.Ambiente)
-		t := m.sessaoDoEmitente(p.Emitente, rota.Sessao, p.Ambiente, p.Certificado, p.Credenciais)
-		res, err := m.svc.ConsultarDFe(t, cnpjConsulta(p.Emitente, rota.Sessao), p.NSU)
+		t := m.svc.sessaoDoEmitente(p.Emitente, rota.Sessao, p.Ambiente, p.Certificado, p.Credenciais)
+		res, err := m.svc.lib.ConsultarDFe(t, cnpjConsulta(p.Emitente, rota.Sessao), p.NSU)
 		if err != nil || !OperacaoNaoSuportada(res.Resposta) {
 			m.responderDistribuicao(ctx, w, t, rota.Sessao, res, err)
 			return
 		}
 	}
 	registrarRota(ctx, rota.nacional(motivoDistribuicao), p.Ambiente)
-	t := m.sessaoDoEmitente(p.Emitente, SessaoNacional, p.Ambiente, p.Certificado, Credenciais{})
-	res, err := m.svc.ConsultarDFe(t, cnpjConsulta(p.Emitente, SessaoNacional), p.NSU)
+	t := m.svc.sessaoDoEmitente(p.Emitente, SessaoNacional, p.Ambiente, p.Certificado, Credenciais{})
+	res, err := m.svc.lib.ConsultarDFe(t, cnpjConsulta(p.Emitente, SessaoNacional), p.NSU)
 	m.responderDistribuicao(ctx, w, t, SessaoNacional, res, err)
 }
 
@@ -782,45 +654,6 @@ func cnpjConsulta(e Emitente, cmun string) string {
 		return c
 	}
 	return ""
-}
-
-// lerConsulta lê o pedido e abre a sessão no município informado, que é quem
-// decide o provedor consultado.
-func (m *Modulo) lerConsulta(w http.ResponseWriter, r *http.Request) (PedidoConsulta, acbr.Sessao, bool) {
-	ctx := r.Context()
-	var p PedidoConsulta
-	if !m.lerPedidoConsulta(w, r, &p) {
-		return p, acbr.Sessao{}, false
-	}
-	rota, err := m.rota(ctx, p.Municipio)
-	if err != nil {
-		httpx.ResponderErro(w, err)
-		return p, acbr.Sessao{}, false
-	}
-	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
-		httpx.ResponderErro(w, err)
-		return p, acbr.Sessao{}, false
-	}
-	rota = rota.DaNota(p.Chave)
-	registrarRota(ctx, rota, p.Ambiente)
-	p.Municipio = rota.Sessao
-	t := m.sessaoDoEmitente(p.Emitente, p.Municipio, p.Ambiente,
-		p.Certificado, p.Credenciais)
-	return p, t, true
-}
-
-// lerPedidoConsulta é o que toda consulta exige antes de saber com quem fala:
-// JSON válido e certificado.
-func (m *Modulo) lerPedidoConsulta(w http.ResponseWriter, r *http.Request, p *PedidoConsulta) bool {
-	if err := httpx.LerJSON(r, p); err != nil {
-		httpx.ResponderErro(w, err)
-		return false
-	}
-	if err := p.Certificado.Validar(); err != nil {
-		httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", err.Error())
-		return false
-	}
-	return true
 }
 
 func (m *Modulo) responderConsulta(ctx context.Context, w http.ResponseWriter, t acbr.Sessao,
@@ -887,7 +720,7 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 		// selecionado"). O município vem do pedido; na falta dele, do próprio
 		// XML, que já o carrega.
 		cmun = fiscal.Primeiro(fiscal.SoDigitos(p.Municipio), MunicipioDoXML(xml))
-		rota, errRota := m.rota(ctx, cmun)
+		rota, errRota := m.svc.rota(ctx, cmun)
 		if errRota != nil {
 			httpx.ResponderErro(w, errRota)
 			return
@@ -899,13 +732,13 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 		t = fiscal.Sessao("", secaoACBr, "", fiscal.Certificado{})
 		t.Config = append(t.Config,
 			acbr.ConfigKV{Section: secaoACBr, Key: "CodigoMunicipio", Value: cmun})
-		res, err = m.svc.RenderizarPDF(t, xml)
+		res, err = m.svc.lib.RenderizarPDF(t, xml)
 	case strings.TrimSpace(p.Chave) != "":
 		if errCert := p.Certificado.Validar(); errCert != nil {
 			httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", errCert.Error())
 			return
 		}
-		rota, errRota := m.rota(ctx, p.Municipio)
+		rota, errRota := m.svc.rota(ctx, p.Municipio)
 		if errRota != nil {
 			httpx.ResponderErro(w, errRota)
 			return
@@ -917,9 +750,9 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 		rota = rota.DaNota(p.Chave)
 		registrarRota(ctx, rota, p.Ambiente)
 		cmun = rota.Sessao
-		t = m.sessaoDoEmitente(p.Emitente, cmun, p.Ambiente,
+		t = m.svc.sessaoDoEmitente(p.Emitente, cmun, p.Ambiente,
 			p.Certificado, p.Credenciais)
-		res, err = m.svc.ObterPDF(t, p.Chave)
+		res, err = m.svc.lib.ObterPDF(t, p.Chave)
 	default:
 		httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", "informe chave ou xml_b64")
 		return
@@ -958,8 +791,8 @@ func (m *Modulo) handleMunicipio(w http.ResponseWriter, r *http.Request) {
 		"suportado": ok,
 	}
 	if ok && r.URL.Query().Get("capacidades") == "1" {
-		t := m.sessaoDoEmitente(Emitente{}, codigo, "", fiscal.Certificado{}, Credenciais{})
-		if c, lido := m.capacidades(t); lido {
+		t := m.svc.sessaoDoEmitente(Emitente{}, codigo, "", fiscal.Certificado{}, Credenciais{})
+		if c, lido := m.svc.capacidades(t); lido {
 			corpo["capacidades"] = c
 			corpo["operacoes"] = Operacoes(layout, c)
 		}
@@ -969,97 +802,40 @@ func (m *Modulo) handleMunicipio(w http.ResponseWriter, r *http.Request) {
 
 // --- apoio ------------------------------------------------------------------
 
-// sessao monta a sessão a partir do prestador do próprio pedido (ao gerar).
-func (m *Modulo) sessao(cnpj, cmun string, prest Pessoa, ambiente string,
-	cert fiscal.Certificado, cred Credenciais) acbr.Sessao {
-	return m.sessaoDoEmitente(Emitente{
-		CNPJ: cnpj, InscMun: prest.IM, RazaoSocial: prest.XNome,
-	}, cmun, ambiente, cert, cred)
+// lerConsulta lê o pedido de consulta e abre a sessão. Devolve false quando já
+// respondeu o erro.
+//
+// REFACTOR(item 5b): some quando as consultas passarem para o Operador.
+func (m *Modulo) lerConsulta(w http.ResponseWriter, r *http.Request) (PedidoConsulta, acbr.Sessao, bool) {
+	var p PedidoConsulta
+	if err := httpx.LerJSON(r, &p); err != nil {
+		httpx.ResponderErro(w, err)
+		return p, acbr.Sessao{}, false
+	}
+	t, err := m.svc.abrirConsulta(r.Context(), &p)
+	if err != nil {
+		httpx.ResponderErro(w, err)
+		return p, acbr.Sessao{}, false
+	}
+	return p, t, true
 }
 
-// sessaoDoEmitente monta a sessão nativa. O emitente vem do pedido porque não há
-// cadastro no servidor: é a consequência direta de não persistir nada.
-func (m *Modulo) sessaoDoEmitente(e Emitente, cmun, ambiente string,
-	cert fiscal.Certificado, cred Credenciais) acbr.Sessao {
-
-	cnpj := fiscal.SoDigitos(e.CNPJ)
-	t := fiscal.Sessao(cnpj, secaoACBr, ambiente, cert)
-	t.Config = append(t.Config,
-		acbr.ConfigKV{Section: secaoACBr, Key: "CodigoMunicipio", Value: fiscal.SoDigitos(cmun)},
-		acbr.ConfigKV{Section: secaoACBr, Key: "Emitente.CNPJ", Value: cnpj},
-	)
-	if e.InscMun != "" {
-		t.Config = append(t.Config, acbr.ConfigKV{Section: secaoACBr, Key: "Emitente.InscMun", Value: e.InscMun})
-	}
-	if e.RazaoSocial != "" {
-		t.Config = append(t.Config, acbr.ConfigKV{Section: secaoACBr, Key: "Emitente.RazSocial", Value: e.RazaoSocial})
-	}
-	// Só provedores não-Padrão Nacional usam login/token de prefeitura. Decide o
-	// provedor, não o layout: ABase e EL (WSChaveAcesso) e ModernizacaoPublica
-	// (WSUser, WSSenha) autenticam na API própria, onde o layout é o nacional.
-	if tabelas.FamiliaPorMunicipio(fiscal.SoDigitos(cmun)) != tabelas.FamiliaPadraoNacional {
-		for _, kv := range []struct{ k, v string }{
-			{"Emitente.WSUser", cred.Usuario},
-			{"Emitente.WSSenha", cred.Senha},
-			{"Emitente.WSChaveAcesso", cred.Token},
-		} {
-			if kv.v != "" {
-				t.Config = append(t.Config, acbr.ConfigKV{Section: secaoACBr, Key: kv.k, Value: kv.v})
-			}
-		}
-	}
-	return t
-}
-
-// naoSuportada mapeia o erro nativo de "provedor não implementa" num 422 claro.
+// naoSuportada responde o 422 de operação que a lib não implementa.
 //
-// A frase importa. A anterior dizia que "o provedor deste município não oferece
-// a operação por webservice", e isso é um diagnóstico ERRADO: o que a lib
-// levanta é ERR_NAO_IMP ("Serviço %s não implementado para este provedor"), uma
-// decisão da CLASSE do provedor dentro da biblioteca fiscal, tomada antes de
-// qualquer byte sair. A prefeitura pode muito bem oferecer o serviço. Quem
-// mandava o cliente ligar para a prefeitura estava sendo mandado ao lugar
-// errado por nós.
-//
-// Os detalhes trazem o que aquele provedor DE FATO expõe, perguntado à lib
-// (ObterInformacoesProvedor). É o que transforma "não dá" em "não dá, e o que
-// dá é isto".
+// REFACTOR(item 5b): some quando as operações restantes passarem para o Operador.
 func (m *Modulo) naoSuportada(ctx context.Context, w http.ResponseWriter, t acbr.Sessao,
 	cmun, resposta, operacao string) bool {
 
-	if !OperacaoNaoSuportada(resposta) {
-		return false
+	err := m.svc.naoSuportada(ctx, t, cmun, resposta, operacao)
+	if err != nil {
+		httpx.ResponderErro(w, err)
 	}
-	registrarDesfecho(ctx, "operacao_nao_suportada", nil)
-	det := map[string]any{"municipio": cmun, "resposta": resposta}
-	provedor := provedorDoMunicipio(cmun)
-	alvo := "este provedor"
-	if provedor != "" {
-		det["provedor"] = provedor
-		alvo = "o provedor " + provedor
-	}
-	if c, ok := m.capacidades(t); ok {
-		det["servicos_do_provedor"] = c.Servicos
-	}
-	httpx.ErroDetalhado(w, http.StatusUnprocessableEntity, "operacao_nao_suportada",
-		"a biblioteca fiscal não implementa "+operacao+" para "+alvo+
-			": o limite é desta integração, não do município", det)
-	return true
+	return err != nil
 }
 
-// capacidades pergunta à lib o que o provedor da sessão expõe. Best-effort: a
-// resposta só enriquece um erro que já vai ser devolvido, e falhar aqui não
-// pode trocar o erro real por outro.
-func (m *Modulo) capacidades(t acbr.Sessao) (Capacidades, bool) {
-	res, err := m.svc.InformacoesProvedor(t)
-	if err != nil || strings.TrimSpace(res.Resposta) == "" {
-		return Capacidades{}, false
-	}
-	c := ParseCapacidades(res.Resposta)
-	return c, len(c.Servicos) > 0
-}
-
+// responderErro responde a falha do binding.
+//
+// REFACTOR(item 5b): some quando as operações restantes passarem para o Operador.
 func (m *Modulo) responderErro(ctx context.Context, w http.ResponseWriter, res acbr.Result, err error) {
-	registrarDesfecho(ctx, fiscal.CodigoDoErroDaLib(err), nil)
-	httpx.ResponderErro(w, fiscal.ErroDaLib("NFS-e", res, err))
+	httpx.ResponderErro(w, m.svc.erroDaLib(ctx, res, err))
 }

@@ -1,15 +1,12 @@
 package nfse
 
 import (
-	"context"
 	"encoding/json"
-	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/4devsmart/wrapper-api/internal/fiscal"
-	"github.com/4devsmart/wrapper-api/internal/platform/httpx"
 )
 
 // Rota é por onde uma operação da NFS-e sai. É aqui, e só aqui, que se decide
@@ -124,26 +121,6 @@ func (r Rota) RotasDaConsultaDPS() []Rota {
 		return []Rota{r.nacional(motivoConsultaDPS), r}
 	}
 	return []Rota{r}
-}
-
-// rota resolve o município ou devolve o erro de resposta. Recusar aqui é melhor
-// do que mandar um XML que a prefeitura rejeitaria com mensagem obscura.
-func (m *Modulo) rota(ctx context.Context, cmun string) (Rota, error) {
-	c := fiscal.SoDigitos(cmun)
-	if c == "" {
-		registrarDesfecho(ctx, "campo_obrigatorio", nil)
-		return Rota{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
-			"município (código IBGE) é obrigatório: é ele que decide o provedor de NFS-e")
-	}
-	r, ok := RotaDoMunicipio(c)
-	if !ok {
-		registrarDesfecho(ctx, "provedor_nao_suportado", nil)
-		return Rota{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "provedor_nao_suportado",
-			"o município "+c+" não tem provedor de NFS-e conhecido nesta versão da tabela",
-			map[string]any{"municipio": c})
-	}
-	registrarRota(ctx, r, "")
-	return r, nil
 }
 
 // SessaoNacional é o município que abre a sessão quando a operação tem de sair
