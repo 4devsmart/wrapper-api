@@ -56,7 +56,7 @@ func (o *Operador) GerarXML(ctx context.Context, p PedidoEmissao) (RespostaXML, 
 	chave := chaveDoXML(xml)
 	if chave == "" {
 		return RespostaXML{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "xml_nao_montado",
-			"a lib não produziu a NF-e a partir do pedido", map[string]any{"resposta": res.Resposta})
+			"a lib não produziu a NF-e a partir do pedido", map[string]any{"resposta": fiscal.SemCaminhos(res.Resposta)})
 	}
 	// O que sai daqui é transmitido como está: um XML de outro modelo ou de
 	// outro ambiente que o pedido seria emitido sem ninguém notar.
@@ -101,7 +101,7 @@ func (o *Operador) Transmitir(ctx context.Context, p PedidoTransmissao) (Desfech
 		registrarDesfecho(ctx, "schema_invalido", 0)
 		return Desfecho{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "schema_invalido",
 			"a NF-e assinada não passou no XSD; nada foi enviado à SEFAZ",
-			map[string]any{"resposta": res.Resposta})
+			map[string]any{"resposta": fiscal.SemCaminhos(res.Resposta)})
 	case res.Codigo != 0:
 		// A lib assina, valida e envia na mesma chamada, e a exceção não diz em
 		// qual etapa caiu. Pode ter sido no meio do envio: tratar como

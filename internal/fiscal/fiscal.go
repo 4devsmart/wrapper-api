@@ -263,7 +263,18 @@ func detalhesDaLib(res acbr.Result) any {
 	if res.Codigo == 0 && strings.TrimSpace(res.Resposta) == "" {
 		return nil
 	}
-	return map[string]any{"codigo": res.Codigo, "resposta": res.Resposta}
+	return map[string]any{"codigo": res.Codigo, "resposta": SemCaminhos(res.Resposta)}
+}
+
+// reCaminho acha um caminho absoluto de arquivo (dois ou mais segmentos),
+// sem pegar URL (o "/" depois de ":" ou de outro "/") nem tag de XML.
+var reCaminho = regexp.MustCompile(`(^|[^\w:/.~-])/(?:[\w.@+~-]+/)+[\w.@+~-]*`)
+
+// SemCaminhos troca os caminhos absolutos do texto da lib por "<caminho>". O
+// texto vai ao cliente para diagnóstico; o layout do container (diretório da
+// sessão, com o CNPJ no nome, schemas, log) não precisa ir junto.
+func SemCaminhos(s string) string {
+	return reCaminho.ReplaceAllString(s, "${1}<caminho>")
 }
 
 // --- gerar o XML -----------------------------------------------

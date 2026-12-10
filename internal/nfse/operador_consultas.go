@@ -142,7 +142,7 @@ func (o *Operador) respostaDaDistribuicao(ctx context.Context, t acbr.Sessao,
 	if err == nil && rejeicaoSemErro(res.Resposta) {
 		return RespostaConsulta{}, httpx.ErroComDetalhes(http.StatusBadGateway, "distribuicao_rejeitada",
 			"o ADN rejeitou a distribuição sem informar o motivo",
-			map[string]any{"resposta": res.Resposta})
+			map[string]any{"resposta": fiscal.SemCaminhos(res.Resposta)})
 	}
 	return o.respostaDaConsulta(ctx, t, cmun, res, err)
 }

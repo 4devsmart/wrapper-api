@@ -171,7 +171,7 @@ func (o *Operador) enviarEvento(ctx context.Context, e evento, ambiente string, 
 		registrarDesfecho(ctx, "schema_invalido", 0)
 		return RespostaEvento{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "schema_invalido",
 			"o evento assinado não passou no XSD; nada foi enviado à SEFAZ",
-			map[string]any{"resposta": res.Resposta})
+			map[string]any{"resposta": fiscal.SemCaminhos(res.Resposta)})
 	}
 	if res.Codigo != 0 {
 		// A lib assina e envia na mesma chamada; a exceção não diz se o evento

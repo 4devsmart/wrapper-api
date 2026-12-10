@@ -56,7 +56,7 @@ func (o *Operador) GerarXML(ctx context.Context, p DPSPedido) (RespostaXML, erro
 	}
 	if strings.TrimSpace(xml) == "" {
 		return RespostaXML{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "xml_nao_montado",
-			"a lib não produziu XML a partir do pedido", map[string]any{"resposta": res.Resposta})
+			"a lib não produziu XML a partir do pedido", map[string]any{"resposta": fiscal.SemCaminhos(res.Resposta)})
 	}
 	if raiz, _ := RaizDoXML(xml); !LayoutConfere(layout, raiz) {
 		slog.Error("nfse: XML gerado fora do layout do município",
@@ -280,7 +280,7 @@ func (o *Operador) naoSuportada(ctx context.Context, t acbr.Sessao, cmun, respos
 	if !OperacaoNaoSuportada(resposta) {
 		return nil
 	}
-	det := map[string]any{"municipio": cmun, "resposta": resposta}
+	det := map[string]any{"municipio": cmun, "resposta": fiscal.SemCaminhos(resposta)}
 	provedor := provedorDoMunicipio(cmun)
 	alvo := "este provedor"
 	if provedor != "" {

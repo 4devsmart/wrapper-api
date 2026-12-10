@@ -237,3 +237,19 @@ func TestXMLdeBase64_RecusaDTD(t *testing.T) {
 		}
 	}
 }
+
+func TestSemCaminhos(t *testing.T) {
+	casos := map[string]string{
+		"Falha ao ler /tmp/wrapper-acbr/nfe-11222333000181-123/cert.pfx: senha": "Falha ao ler <caminho>: senha",
+		"NomeArquivo=/tmp/wrapper-acbr/x/53264003-procInutNFe.xml":              "NomeArquivo=<caminho>",
+		"Schema nao encontrado: /opt/acbr/Schemas/NFe/envEvento_v1.00.xsd.":     "Schema nao encontrado: <caminho>",
+		`<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><x/></NFe>`:            `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><x/></NFe>`,
+		"cStat=215 Rejeicao: Falha no schema XML":                               "cStat=215 Rejeicao: Falha no schema XML",
+		"/var/log/acbr.log": "<caminho>",
+	}
+	for entrada, quero := range casos {
+		if got := SemCaminhos(entrada); got != quero {
+			t.Errorf("SemCaminhos(%q) = %q, quero %q", entrada, got, quero)
+		}
+	}
+}
