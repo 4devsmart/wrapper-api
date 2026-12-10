@@ -10,7 +10,7 @@
 FROM --platform=linux/amd64 debian:bookworm-slim AS acbrlib
 WORKDIR /artifacts
 COPY acbr-libs/libacbrnfse64.so acbr-libs/libacbrnfe64.so ./
-COPY acbr-libs/schemas.tar.gz /tmp/schemas.tar.gz
+COPY acbr-libs/schemas.tar.gz acbr-libs/schemas-nfe.tar.gz /tmp/
 # Guard: um cache incompleto (download interrompido, ponteiro de LFS de um clone
 # antigo) embutiria lixo na imagem e daria SIGSEGV em runtime, longe da causa.
 # Falhar aqui custa segundos; falhar lá custa uma investigação.
@@ -22,10 +22,13 @@ RUN set -eu; \
         echo "ERRO: '$f' tem $(stat -c%s "$f") bytes: cache incompleto." >&2; \
         echo "      Rode 'make acbr-libs-baixar' e rebuilde." >&2; exit 1; fi; \
     done
-# NF-e não distribui XSD no trunk2 → schemas-nfe some no tar; garante o diretório
-# para o COPY do runtime não falhar (distribuição/manifestação não exigem XSD).
-RUN tar -xzf /tmp/schemas.tar.gz -C /artifacts && rm /tmp/schemas.tar.gz \
-    && mkdir -p /artifacts/schemas-nfe
+# NFS-e no schemas.tar.gz (do fonte do ACBr); NF-e no schemas-nfe.tar.gz, montado
+# dos pacotes oficiais do Portal NF-e (scripts/montar-schemas-nfe.sh), porque o
+# ACBr não distribui esses XSD e sem eles o NFE_Enviar recusa toda nota.
+RUN tar -xzf /tmp/schemas.tar.gz -C /artifacts \
+    && tar -xzf /tmp/schemas-nfe.tar.gz -C /artifacts \
+    && test -f /artifacts/schemas-nfe/nfe_v4.00.xsd \
+    && rm /tmp/schemas.tar.gz /tmp/schemas-nfe.tar.gz
 
 # --- build Go ---------------------------------------------------------------
 FROM --platform=linux/amd64 golang:1.27.3-bookworm AS gobuild

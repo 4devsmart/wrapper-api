@@ -179,13 +179,20 @@ acbr-extrair:
 	@# arquivo da revisão anterior, então o diretório ficava se contradizendo:
 	@# "sha256sum -c" acusava todas, e acbr-libs-conferir, que só olha tamanho,
 	@# dizia OK do mesmo jeito.
+	@$(MAKE) --no-print-directory acbr-schemas-nfe
 	@cd $(ACBRLIBS) && sha256sum libacbrnfse64.so libacbrnfe64.so \
-		schemas.tar.gz > SHA256SUMS
+		schemas.tar.gz schemas-nfe.tar.gz > SHA256SUMS
 	@# Pelo mesmo motivo, o revisao.txt: ficava o da revisão anterior ao lado das
 	@# .so novas, e o acbr-libs-baixar, que usa o arquivo como cache, as tomava
 	@# por desatualizadas.
 	@echo "$(ACBR_REV)" > $(ACBRLIBS)/revisao.txt
 	@$(MAKE) --no-print-directory acbr-libs-conferir
+
+## acbr-schemas-nfe: monta acbr-libs/schemas-nfe.tar.gz dos pacotes oficiais do Portal NF-e
+# O ACBr não distribui os XSD da NF-e. A lista (com o SHA-256 de cada ZIP) está
+# em scripts/schemas-nfe.lista; o tar sai igual a cada execução.
+acbr-schemas-nfe:
+	@ACBR_LIBS_DIR=$(ACBRLIBS) ./scripts/montar-schemas-nfe.sh
 
 ## acbr-tabelas: regenera municipios_provedor.tsv a partir do fonte do ACBr
 # Anda em lockstep com ACBR_REV: a tabela de provedor por município é a mesma
@@ -234,9 +241,10 @@ acbr-libs-publicar:
 
 ## acbr-libs-conferir: valida o cache local antes do build
 acbr-libs-conferir:
-	@falta=0; for f in libacbrnfse64.so libacbrnfe64.so schemas.tar.gz; do \
+	@falta=0; for f in libacbrnfse64.so libacbrnfe64.so schemas.tar.gz schemas-nfe.tar.gz; do \
+	  minimo=1000000; [ "$$f" = schemas-nfe.tar.gz ] && minimo=50000; \
 	  if [ ! -s "$(ACBRLIBS)/$$f" ]; then echo "faltando: $(ACBRLIBS)/$$f"; falta=1; \
-	  elif [ "$$(stat -c%s "$(ACBRLIBS)/$$f")" -lt 1000000 ]; then \
+	  elif [ "$$(stat -c%s "$(ACBRLIBS)/$$f")" -lt "$$minimo" ]; then \
 	    echo "incompleto: $(ACBRLIBS)/$$f"; falta=1; fi; \
 	done; \
 	if [ "$$falta" = 1 ]; then echo; echo "Rode 'make acbr-libs-baixar'."; exit 1; fi
@@ -273,7 +281,7 @@ help:
 	 } | sed 's/^## /  /' | sort
 
 .PHONY: ci lint lint-cgo acbr-libs-publicadas acbr-analise build build-cgo run test test-integracao-nfse test-cgo openapi openapi-check openapi-valida yaml-valida vet fmt fmt-check tidy limpar help \
-	acbr-fonte acbr-compilar acbr-extrair \
+	acbr-fonte acbr-compilar acbr-extrair acbr-schemas-nfe \
 	acbr-libs-baixar acbr-libs-publicar acbr-libs-conferir imagem-libs-conferir docker-build up down
 
 # O fluxo git: feature, fix, finish, release, ship (ver scripts/git-flow.mk).

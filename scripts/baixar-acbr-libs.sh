@@ -19,7 +19,7 @@ DESTINO="${ACBR_LIBS_DIR:-acbr-libs}"
 TAG="${ACBR_LIBS_RELEASE:?defina ACBR_LIBS_RELEASE (o Makefile passa)}"
 BASE="https://github.com/${REPO}/releases/download/${TAG}"
 
-ARQUIVOS=(libacbrnfse64.so libacbrnfe64.so schemas.tar.gz)
+ARQUIVOS=(libacbrnfse64.so libacbrnfe64.so schemas.tar.gz schemas-nfe.tar.gz)
 
 mkdir -p "$DESTINO"
 tmp="$(mktemp -d)"

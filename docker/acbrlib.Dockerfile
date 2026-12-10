@@ -103,8 +103,7 @@ RUN set -eux; cd "${LIB_DIR}"; \
     find "${LIB_DIR}" -name 'libacbrnfse*.so' -o -name 'acbrnfse*.so' | xargs -I{} cp -v {} /artifacts/; \
     ls -la /artifacts
 
-# NF-e (modelo 55): mesma variante MT + GTK2. Usada APENAS para Distribuição DF-e
-# (receber NF-e contra o CNPJ) e Manifestação do Destinatário, não para emissão.
+# NF-e (modelo 55): mesma variante MT + GTK2.
 RUN set -eux; cd /src/acbr/Projetos/ACBrLib/Fontes/NFe; \
     lazbuild --widgetset=gtk2 --build-mode="Linux-x86_64-MT" ACBrLibNFe.lpi; \
     find . -name 'libacbrnfe*.so' -o -name 'acbrnfe*.so' | xargs -I{} cp -v {} /artifacts/; \
@@ -114,9 +113,9 @@ RUN set -eux; cd /src/acbr/Projetos/ACBrLib/Fontes/NFe; \
 RUN set -eux; \
     mkdir -p /artifacts/schemas /artifacts/schemas-nfe; \
     cp -r /src/acbr/Exemplos/ACBrDFe/Schemas/NFSe/. /artifacts/schemas/; \
-    # NF-e: o trunk2 não distribui os XSD de NF-e no diretório Schemas. Distribuição
-    # DF-e e Manifestação NÃO exigem XSD local (a SEFAZ valida no servidor); o dir
-    # fica vazio. Tolerante para não quebrar o build se a pasta não existir.
+    # NF-e: o trunk2 não distribui os XSD de NF-e no diretório Schemas; eles vêm
+    # do Portal NF-e, em schemas-nfe.tar.gz (scripts/montar-schemas-nfe.sh), e
+    # este diretório fica vazio. Tolerante caso o ACBr volte a distribuí-los.
     if [ -d /src/acbr/Exemplos/ACBrDFe/Schemas/NFe ]; then \
         cp -r /src/acbr/Exemplos/ACBrDFe/Schemas/NFe/. /artifacts/schemas-nfe/; \
     fi; \
