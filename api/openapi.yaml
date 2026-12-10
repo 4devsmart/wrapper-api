@@ -12,7 +12,7 @@ info:
     |---|---|
     | traduzir seu JSON em XML fiscal e assinar | decidir o que preencher. CFOP, CST, alíquota e valores são seus |
     | transmitir e devolver o retorno protocolado | controlar numeração e série, ou impedir duplicidade |
-    | enviar eventos: cancelamento e substituição | guardar o XML, nem o autorizado |
+    | enviar eventos da NFS-e: cancelamento e substituição | cancelar ou corrigir NF-e (ainda) |
     | gerar o DANFSE a partir do XML | guardar o certificado. Ele vai na requisição |
     | | fila, retry, agendamento ou histórico |
 
@@ -128,8 +128,9 @@ info:
     município, do tipo de emitente e do regime tributário. Nenhum
     schema estático acerta isso.
 
-    Quem valida é a geração. `POST /v1/nfse/xml` devolve as rejeições em
-    `validacao.mensagens` antes de qualquer coisa ser transmitida.
+    Quem valida é a geração. `POST /v1/nfse/xml` e `POST /v1/nfe/xml` devolvem
+    as rejeições em `validacao.mensagens` antes de qualquer coisa ser
+    transmitida.
 
   license:
     name: AGPL-3.0

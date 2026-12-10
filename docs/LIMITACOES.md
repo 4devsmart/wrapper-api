@@ -64,7 +64,8 @@ por data de emissão atrasada. Gere e transmita no mesmo fluxo.
 ## Validação: o que a geração garante, e o que não
 
 A biblioteca da NFS-e **não expõe validação de regras de negócio**: a resposta
-da geração traz `validacao.suportada: false`.
+da geração traz `validacao.suportada: false`. A da NF-e expõe, e a geração dela
+devolve as rejeições que a SEFAZ daria em `validacao.mensagens`.
 
 Também não é **validação de XSD**: o schema exige a tag `Signature`, e o
 documento só é assinado no envio. O XSD é validado na transmissão, ainda **antes** de
@@ -72,10 +73,9 @@ transmitir: falhou ali, nada saiu.
 
 ## Escopo fiscal
 
-- **Só a NFS-e é exposta.** A biblioteca da NF-e já vem na imagem, mas não há
-  rota para ela ainda. NFC-e, CT-e, MDF-e e boletos (com remessa e retorno CNAB)
-  estão fora do escopo; os três últimos existiram até a v1.8.0 e foram
-  removidos.
+- **NFS-e e NF-e modelo 55.** NFC-e, CT-e, MDF-e e boletos (com remessa e
+  retorno CNAB) estão fora do escopo; os três últimos existiram até a v1.8.0 e
+  foram removidos. O que a NF-e ainda não faz está [abaixo](#nf-e-modelo-55).
 - **Todo campo do contrato ou chega ao documento, ou está registrado.** O teste
   de espelho preenche o modelo inteiro e cobra cada campo na saída; o que não
   sai está em `internal/*/testdata/nao_espelhadas*.tsv` com o motivo. Os casos
@@ -115,6 +115,38 @@ transmitir: falhou ali, nada saiu.
   ISSNet. As consultas sem chave (`/consultas/{tipo}`) continuam só no ISSNet.
   Na substituição, a nota nova decide: em competência a partir de 01/11 ela vai
   pelo Ambiente Nacional, mesmo com a antiga no ISSNet.
+
+## NF-e modelo 55
+
+O que existe: gerar (`/v1/nfe/xml`), transmitir, consultar pela chave ou pelo
+XML, e o status do webservice da UF. O que ainda **não** existe:
+
+- **Cancelamento e carta de correção.** Uma NF-e emitida por aqui não se cancela
+  por aqui ainda. É o próximo trabalho.
+- **Inutilização de numeração e DANFE.** O PDF da NF-e não sai pela API.
+- **Distribuição DF-e e manifestação do destinatário.**
+- **Contingência.** Só a emissão normal (`tpEmis=1`): SVC, EPEC e FS-DA não.
+- **Lote assíncrono.** O envio é síncrono. Se a SEFAZ só receber o lote (cStat
+  103), a resposta é `202 processando`, e o desfecho sai da consulta com o XML.
+- **Grupos fora do contrato:** ISSQN (NF-e conjugada), aquisição de
+  cana-de-açúcar, agropecuário, pagamento vinculado da Reforma e nota avulsa. A
+  lista completa, com o motivo, está em `internal/nfe/testdata/nao_enviadas.tsv`.
+
+**A recuperação é pelo XML.** Depois de `desfecho_indeterminado`, chame
+`POST /v1/nfe/consulta` com o `xml_b64` da geração, e não com a chave: na nota
+autorizada, a consulta pelo XML devolve o nfeProc, e a pela chave só diz a
+situação. O nfeProc só é entregue quando a assinatura confere com o protocolo da
+SEFAZ; sem isso a resposta traz `xml_pendente: true`.
+
+**O que foi exercitado contra a SEFAZ:** status, transmissão e as duas consultas,
+em homologação no DF, com rejeição por IE (cStat 209). Uma nota **autorizada**
+ainda não passou por este serviço: o caminho do nfeProc está coberto por teste,
+não por uma autorização de verdade. Transmita em homologação antes de produção.
+
+**Campos usados por nenhum dos exemplos testados contra a lib real**, a
+conferir no primeiro uso: a competência dos ajustes do IBS/CBS (`competApur`),
+o `cEAN` omitido, `nAdicao` igual a 0 e a alíquota específica do Imposto
+Seletivo (`adRemIS`).
 
 ## Representação gráfica (PDF)
 

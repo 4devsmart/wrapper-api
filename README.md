@@ -1,8 +1,10 @@
 # wrapper-api
 
 Gera o XML do documento fiscal a partir do seu JSON, assina, transmite à SEFAZ
-ou à prefeitura, e devolve o documento **protocolado**. Hoje, a NFS-e; a NF-e
-é o próximo documento (a biblioteca dela já vem na imagem).
+ou à prefeitura, e devolve o documento **protocolado**. Atende a NFS-e e a NF-e
+modelo 55. Na NF-e, por enquanto: gerar, transmitir, consultar e o status da
+SEFAZ; cancelamento, carta de correção, inutilização e DANFE ainda não (veja
+[LIMITACOES](docs/LIMITACOES.md#nf-e-modelo-55)).
 
 **Nada é guardado no servidor.** Nem o XML, nem o certificado.
 
@@ -273,6 +275,23 @@ curl -X POST localhost:8080/v1/nfse/consulta-dps \
   -d '{"chave":"DPS5300108...","municipio":"5300108","certificado":{...}}'
 ```
 
+### NF-e
+
+O mesmo fluxo, sem município: a UF do emitente escolhe a SEFAZ. A geração
+devolve a **chave** junto com o XML, e a recuperação é a consulta com o XML que
+você guardou, que na nota autorizada devolve o nfeProc.
+
+```bash
+curl -X POST localhost:8080/v1/nfe/xml -d @nfe.json ...          # chave + xml_b64
+curl -X POST localhost:8080/v1/nfe/transmissao \
+  -d '{"xml_b64":"PD94bWw...","certificado":{...}}' ...            # nfeProc
+curl -X POST localhost:8080/v1/nfe/consulta \
+  -d '{"xml_b64":"PD94bWw...","certificado":{...}}' ...            # recuperação
+```
+
+Autorizada é 200 com o nfeProc; denegada é 422 e também traz o nfeProc (o número
+foi consumido e o documento se guarda); rejeitada é 422 com `cstat` e `motivo`.
+
 ---
 
 ## Rotas
@@ -282,6 +301,7 @@ curl -X POST localhost:8080/v1/nfse/consulta-dps \
 | Módulo | Rotas (sob `/v1`) |
 |---|---|
 | `nfse` | `xml` · `transmissao` · `eventos/{2 tipos}` · `consulta` · `consulta-dps` · `consultas/{5 tipos}` · `distribuicao` · `pdf` · `municipios/{codigo}` |
+| `nfe` | `xml` · `transmissao` · `consulta` · `status` |
 
 Eventos: `cancelamento`, `substituicao`.
 
@@ -330,6 +350,10 @@ Trate por `codigo`, nunca pela mensagem:
 | `desfecho_indeterminado` | 502 | **pode ter sido transmitido** | **não.** consulte |
 | `lib_indisponivel` | 503 | a chamada **não** saiu | sim |
 | `falha_na_lib` | 502 | erro conhecido da lib | avalie |
+| `pedido_invalido` | 400 | NF-e: escolhas que o leiaute não admite; `detalhes.problemas` lista todas | corrija |
+| `chave_invalida` | 400 | NF-e: chave sem 44 dígitos ou com DV errado | corrija |
+| `modelo_nao_suportado` | 422 | NF-e: a chave não é de modelo 55 | não |
+| `schema_invalido` | 422 | NF-e: a nota assinada não passou no XSD; nada foi enviado | corrija |
 
 Rejeição do fisco não é erro de protocolo: volta `422` com o corpo completo
 (`status`, `cstat`, `motivo`, `erros[]`).
@@ -357,6 +381,8 @@ onde ela saiu e como terminou:
 - `desfecho` é o status da nota ou o código do erro. `desfecho_indeterminado` é o
   que se procura depois de um timeout: a nota pode ter saído.
 
+A NF-e tem a linha `nfe`, com `uf`, `ambiente`, `desfecho` e `cstat`.
+
 A linha não leva CNPJ, CPF, chave, número da nota, XML nem a descrição da
 rejeição, só o código. Para ligar a linha a uma nota, cruze com o horário e o
 município no sistema que chamou a API.
@@ -374,6 +400,8 @@ Leia **[docs/LIMITACOES.md](docs/LIMITACOES.md)**. O essencial:
 - **não paralelize a distribuição DF-e do mesmo CNPJ.** O cursor é seu;
 - **o envio ao provedor não é exercitado em CI**, porque exige um certificado A1
   real. Transmita em homologação com o seu certificado antes de mudar `MODO`;
+- **a NF-e ainda não cancela nem corrige.** Uma nota emitida por aqui só se
+  cancela por outro emissor, até a rota de cancelamento chegar;
 - **dê 120s para o container encerrar**, como explica o aviso em [Subindo](#subindo).
 
 ---
@@ -383,7 +411,7 @@ Leia **[docs/LIMITACOES.md](docs/LIMITACOES.md)**. O essencial:
 ```
 Cliente ──HTTP/JSON──▶ api (Go, sem cgo)
   servidor: mux, auth, teto de corpo      internal/servidor
-  um módulo por documento                 internal/nfse
+  um módulo por documento                 internal/nfse, internal/nfe
   vocabulário comum aos documentos        internal/fiscal
   binding da lib nativa                   internal/acbr
          │
