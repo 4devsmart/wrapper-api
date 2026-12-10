@@ -56,28 +56,38 @@ func main() {
 }
 
 func executar() error {
+	bloco, err := gerarBloco()
+	if err != nil {
+		return err
+	}
+	return substituirBloco("api/openapi.yaml", bloco)
+}
+
+// gerarBloco monta o bloco de schemas a partir do fonte, lido a partir da raiz
+// do repositório.
+func gerarBloco() (string, error) {
 	pacotes := []string{"nfse"}
 	tipos, err := carregarTipos(pacotes)
 	if err != nil {
-		return err
+		return "", err
 	}
 	enums, err := carregarEnums(pacotes)
 	if err != nil {
-		return err
+		return "", err
 	}
 	glossario, err := carregarGlossario("internal/fiscal/glossario.tsv")
 	if err != nil {
-		return err
+		return "", err
 	}
 	grupos, err := carregarGlossario("internal/fiscal/glossario-grupos.tsv")
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	g := &gerador{tipos: tipos, enums: enums, glossario: glossario, grupos: grupos, feitos: map[string]bool{}, saida: map[string]string{}, apelidos: map[string]string{}}
 	for _, r := range raizes {
 		if _, ok := tipos[chave(r.Pacote, r.Tipo)]; !ok {
-			return fmt.Errorf("raiz %s.%s não encontrada", r.Pacote, r.Tipo)
+			return "", fmt.Errorf("raiz %s.%s não encontrada", r.Pacote, r.Tipo)
 		}
 		g.apelidos[chave(r.Pacote, r.Tipo)] = r.Nome
 	}
@@ -98,7 +108,7 @@ func executar() error {
 	}
 	b.WriteString(fimBloco + "\n")
 
-	return substituirBloco("api/openapi.yaml", b.String())
+	return b.String(), nil
 }
 
 // --- carga do fonte ---------------------------------------------------------
