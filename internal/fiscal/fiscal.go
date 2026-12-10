@@ -261,6 +261,13 @@ type Validacao struct {
 	Mensagens []string `json:"mensagens,omitempty"`
 }
 
+// Montador é o que a geração precisa da lib: montar o XML e validar as regras.
+// Qualquer binding de documento o satisfaz.
+type Montador interface {
+	MontarXML(t acbr.Sessao, ini string) (acbr.Result, error)
+	ValidarRegras(t acbr.Sessao, ini string) (acbr.Result, error)
+}
+
 // Montar gera o documento, e é comum a todos: monta o XML a partir do INI e roda
 // as regras de negócio. Não assina e não fala com a SEFAZ, por isso a Sessao
 // que chega aqui não precisa (nem deve) trazer certificado.
@@ -268,7 +275,7 @@ type Validacao struct {
 // São duas sessões nativas. É deliberado: sem certificado, abrir sessão é
 // barato: o custo real, carregar o PFX, só existe na transmissão. Juntar as duas num
 // método do binding é otimização a fazer depois de medir.
-func Montar(svc acbr.Servico, t acbr.Sessao, ini string) (xml string, val Validacao, res acbr.Result, err error) {
+func Montar(svc Montador, t acbr.Sessao, ini string) (xml string, val Validacao, res acbr.Result, err error) {
 	res, err = svc.MontarXML(t, ini)
 	if err != nil {
 		return "", Validacao{}, res, err
@@ -290,7 +297,7 @@ func Montar(svc acbr.Servico, t acbr.Sessao, ini string) (xml string, val Valida
 // incondicionalmente (ACBrLibCTeBase.pas:554 é um exemplo). Quem diz que
 // passou é a RESPOSTA VIR VAZIA. Conferir o código daria "válido" para qualquer
 // documento.
-func validarRegras(svc acbr.Servico, t acbr.Sessao, ini string) (Validacao, acbr.Result, error) {
+func validarRegras(svc Montador, t acbr.Sessao, ini string) (Validacao, acbr.Result, error) {
 	res, err := svc.ValidarRegras(t, ini)
 	switch {
 	case errors.Is(err, acbr.ErrNaoSuportado):

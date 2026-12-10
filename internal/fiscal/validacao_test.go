@@ -10,12 +10,8 @@ import (
 	"github.com/4devsmart/wrapper-api/internal/platform/httpx"
 )
 
-// svcFake implementa só os dois métodos que a geração usa. O embed satisfaz o
-// resto da interface; chamar qualquer outro método aqui é erro de teste, e o
-// panic de ponteiro nil avisa na hora.
+// svcFake é o Montador dos testes.
 type svcFake struct {
-	acbr.Servico
-
 	xml          string
 	codigoMontar int
 	errMontar    error
