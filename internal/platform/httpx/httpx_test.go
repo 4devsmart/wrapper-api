@@ -171,21 +171,6 @@ func TestEnvelopeDeErro(t *testing.T) {
 	}
 }
 
-func TestErroDetalhado_LevaOCorpoAuxiliar(t *testing.T) {
-	w := httptest.NewRecorder()
-	ErroDetalhado(w, http.StatusBadGateway, "falha_na_lib", "a lib falhou",
-		map[string]any{"codigo": -10, "resposta": "NFSE_CarregarINI falhou"})
-
-	e := envelope(t, w)
-	d, ok := e.Detalhes.(map[string]any)
-	if !ok {
-		t.Fatalf("detalhes não chegou: %s", w.Body)
-	}
-	if d["resposta"] != "NFSE_CarregarINI falhou" {
-		t.Errorf("detalhes = %v", d)
-	}
-}
-
 func TestJSON_EscreveStatusEContentType(t *testing.T) {
 	w := httptest.NewRecorder()
 	JSON(w, http.StatusCreated, map[string]string{"status": "ok"})

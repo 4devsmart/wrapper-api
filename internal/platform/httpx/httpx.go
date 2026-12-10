@@ -64,12 +64,6 @@ func ErroJSON(w http.ResponseWriter, status int, codigo, mensagem string) {
 	JSON(w, status, envelopeErro{Erro{Codigo: codigo, Mensagem: mensagem}})
 }
 
-// ErroDetalhado escreve o envelope de erro com um corpo auxiliar (lista de
-// rejeições, XML montado, etc.).
-func ErroDetalhado(w http.ResponseWriter, status int, codigo, mensagem string, detalhes any) {
-	JSON(w, status, envelopeErro{Erro{Codigo: codigo, Mensagem: mensagem, Detalhes: detalhes}})
-}
-
 // LerJSON decodifica o corpo em dst. O erro é um *Erro pronto para
 // ResponderErro.
 //
