@@ -225,3 +225,15 @@ func TestDetalhesDaLib_OmiteQuandoNaoHaNada(t *testing.T) {
 		}
 	}
 }
+
+func TestXMLdeBase64_RecusaDTD(t *testing.T) {
+	for _, x := range []string{
+		`<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><nfeProc>&e;</nfeProc>`,
+		`<?xml version="1.0"?><!doctype x><x/>`,
+		`<x><!ENTITY e "a"></x>`,
+	} {
+		if _, err := XMLdeBase64("xml_b64", Base64(x)); err == nil {
+			t.Errorf("%q passou", x)
+		}
+	}
+}

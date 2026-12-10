@@ -330,6 +330,9 @@ func validarRegras(ctx context.Context, svc Montador, t acbr.Sessao, ini string)
 
 // --- entrada e saída --------------------------------------------------------
 
+// reDTD acha declaração de DTD ou de entidade, em qualquer caixa.
+var reDTD = regexp.MustCompile(`(?i)<!(DOCTYPE|ENTITY)`)
+
 // XMLdeBase64 decodifica o campo xml_b64 de um pedido. O erro (400) nomeia o
 // campo que o cliente errou.
 func XMLdeBase64(campo, b64 string) (string, error) {
@@ -339,6 +342,14 @@ func XMLdeBase64(campo, b64 string) (string, error) {
 	}
 	if len(strings.TrimSpace(string(bruto))) == 0 {
 		return "", httpx.NovoErro(http.StatusBadRequest, "xml_invalido", campo+" está vazio")
+	}
+	// Documento fiscal não tem DTD. A libxml2 da lib, depois da primeira
+	// assinatura na thread, expande entidades externas: um DOCTYPE com ENTITY
+	// leria arquivos do container ou buscaria URLs, e o conteúdo voltaria no
+	// DANFE ou no erro.
+	if reDTD.Match(bruto) {
+		return "", httpx.NovoErro(http.StatusBadRequest, "xml_invalido",
+			campo+" tem DOCTYPE ou ENTITY, que documento fiscal não usa")
 	}
 	return string(bruto), nil
 }
