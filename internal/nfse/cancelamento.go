@@ -50,9 +50,9 @@ type CancelamentoPedido struct {
 // resposta INI do ACBr (NFSE_Cancelar).
 type Cancelamento struct {
 	Sucesso bool `json:"-"`
-	// XmlRetorno é a resposta do provedor ao pedido ([CancelarNFSe]), que no
+	// XMLRetorno é a resposta do provedor ao pedido ([CancelarNFSe]), que no
 	// ABRASF traz o <NfseCancelamento> com a confirmação: é o documento do evento.
-	XmlRetorno string     `json:"-"`
+	XMLRetorno string     `json:"-"`
 	DataHora   string     `json:"data_hora,omitempty"`
 	Protocolo  string     `json:"protocolo,omitempty"`
 	Erros      []Mensagem `json:"mensagens,omitempty"`
@@ -111,7 +111,7 @@ func ParseCancelamento(resp string) Cancelamento {
 		switch secao {
 		case "CancelarNFSe":
 			if key == "XmlRetorno" {
-				c.XmlRetorno = val
+				c.XMLRetorno = val
 			}
 		case "RetCancelamento":
 			switch key {

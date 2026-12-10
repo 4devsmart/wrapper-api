@@ -27,8 +27,10 @@ type Modulo struct{ svc acbr.NFSeServico }
 // NovoModulo liga o módulo ao binding.
 func NovoModulo(svc acbr.NFSeServico) *Modulo { return &Modulo{svc: svc} }
 
+// Nome é o prefixo das rotas do módulo: /v1/nfse.
 func (m *Modulo) Nome() string { return "nfse" }
 
+// Capacidades lista as operações que o módulo atende, como o /readyz as anuncia.
 func (m *Modulo) Capacidades() []string {
 	return []string{
 		"xml", "transmissao", "eventos",
@@ -36,6 +38,7 @@ func (m *Modulo) Capacidades() []string {
 	}
 }
 
+// Registrar monta as rotas do módulo no roteador do servidor.
 func (m *Modulo) Registrar(r modulo.Router) {
 	// Gerar: monta o XML da DPS. Sem certificado, sem rede.
 	r.HandleFunc("POST /xml", operacao("xml", m.handleXML))
@@ -414,8 +417,8 @@ func (m *Modulo) cancelar(w http.ResponseWriter, t acbr.Sessao, layout Layout, p
 	// documento do evento ABRASF é a resposta do provedor, que só vale guardar
 	// quando o cancelamento foi confirmado.
 	xmlDoEvento := res.XML
-	if c.Sucesso && strings.HasPrefix(c.XmlRetorno, "<") {
-		xmlDoEvento = c.XmlRetorno
+	if c.Sucesso && strings.HasPrefix(c.XMLRetorno, "<") {
+		xmlDoEvento = c.XMLRetorno
 	}
 	status := StatusCancelamento(c)
 	registrarDesfecho(w, status, c.Erros)

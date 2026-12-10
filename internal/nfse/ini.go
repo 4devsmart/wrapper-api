@@ -439,7 +439,7 @@ func (b *iniBuilder) gruposDoServico(s Servico) {
 		b.KVOpt("xNome", e.XNome)
 		b.KVOpt("dtIni", inifmt.DataBROpt(e.DtIni, b.Local()))
 		b.KVOpt("dtFim", inifmt.DataBROpt(e.DtFim, b.Local()))
-		b.KVOpt("idAtvEvt", e.IdAtvEvt)
+		b.KVOpt("idAtvEvt", e.IDAtvEvt)
 		b.KVIntOpt("AtividadeEventoOpcao", e.Opcao)
 		b.KVOpt("CEP", e.CEP)
 		b.KVOpt("xMunicipio", e.XMunicipio)
@@ -509,7 +509,7 @@ func (b *iniBuilder) complementosServico(s Servico) {
 
 	if ic := s.InfoCompl; ic != nil {
 		b.Secao("InformacoesComplementares")
-		b.KVOpt("idDocTec", ic.IdDocTec)
+		b.KVOpt("idDocTec", ic.IDDocTec)
 		b.KVOpt("docRef", ic.DocRef)
 		b.KVOpt("xPed", ic.XPed)
 		b.KVOpt("xInfComp", ic.XInfComp)
@@ -700,7 +700,7 @@ func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 	b.KVOpt("OperxCidade", g.OperxCidade)
 	b.KVOpt("ConsumoPessoal", g.ConsumoPessoal)
 	b.KVOpt("IndOpeOne", g.IndOpeOne)
-	b.KVOpt("IdLocalIncidencia", g.IdLocalIncidencia)
+	b.KVOpt("IdLocalIncidencia", g.IDLocalIncidencia)
 	if d := g.Dest; d != nil {
 		b.Secao("Destinatario")
 		b.KVOpt("CNPJCPF", fiscal.Primeiro(d.CNPJ, d.CPF))

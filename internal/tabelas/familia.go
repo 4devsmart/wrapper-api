@@ -27,6 +27,7 @@ var provedorFamiliaTSV string
 // que aplicamos (entrada JSON → layout).
 type Familia string
 
+// As famílias conhecidas; a vazia é o provedor não classificado.
 const (
 	FamiliaPadraoNacional Familia = "padrao_nacional" // DPS (SEFIN/ADN)
 	FamiliaABRASFv1       Familia = "abrasf_v1"       // RPS/ABRASF layout 1

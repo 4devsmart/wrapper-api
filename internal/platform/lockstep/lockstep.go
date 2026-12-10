@@ -49,7 +49,7 @@ type Entrada struct {
 // ID é a forma "secao/chave" usada em listas de exceção e em mensagens.
 func (e Entrada) ID() string { return e.Secao + "/" + e.Chave }
 
-// Chave de busca em listas escritas à mão, insensível a caixa.
+// IDLower é a chave de busca em listas escritas à mão, insensível a caixa.
 func (e Entrada) IDLower() string { return strings.ToLower(e.ID()) }
 
 // Snapshot é o conjunto de pares que a biblioteca lê, vindo do TSV gerado.

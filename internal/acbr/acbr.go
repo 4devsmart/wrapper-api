@@ -67,6 +67,7 @@ type Sessao struct {
 // contra transporte, e confundir as duas quebraria a transmissão.
 func (t Sessao) String() string { return "Sessao{redigido}" }
 
+// LogValue redige a sessão em logs estruturados, pelo mesmo motivo de String.
 func (t Sessao) LogValue() slog.Value { return slog.StringValue("Sessao{redigido}") }
 
 // Result é o retorno cru de uma operação da ACBrLib: o código de retorno e a
@@ -89,8 +90,8 @@ type Servico interface {
 	Emitir(t Sessao, ini string) (Result, error)
 	// MontarXML carrega o INI e devolve o XML montado pela lib SEM transmitir
 	// (CarregarINI → ObterXml). É a GERAÇÃO: o cliente recebe o
-	// documento e a sua chave antes de qualquer byte sair para a SEFAZ, e é isso
-	//, não a assinatura, que torna uma transmissão perdida recuperável.
+	// documento e a sua chave antes de qualquer byte sair para a SEFAZ, e é
+	// isso, não a assinatura, que torna uma transmissão perdida recuperável.
 	//
 	// NÃO assina: nenhuma lib assina em CarregarINI, e a NFS-e sequer expõe
 	// assinatura separada. Por isso gerar dispensa certificado.

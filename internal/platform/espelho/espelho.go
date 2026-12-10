@@ -225,7 +225,6 @@ type Caso struct {
 	Permitidas string
 }
 
-// Conferir roda todas as passadas e cobra cada folha do modelo.
 // SecoesEChaves roda o construtor sobre o modelo cheio, em TODAS as passadas, e
 // devolve as seções e chaves que o INI de fato recebeu.
 //
@@ -266,6 +265,7 @@ func SecoesEChaves(c Caso) map[string]map[string]bool {
 	return out
 }
 
+// Conferir roda todas as passadas e cobra cada folha do modelo.
 func Conferir(t Reportador, c Caso) {
 	t.Helper()
 	excecoes := carregarTSV(t, c.Permitidas)

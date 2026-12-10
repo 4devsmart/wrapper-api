@@ -93,8 +93,8 @@ func ToINIAbrasf(p DPSPedido) string {
 	b.KVOpt("CodigoServicoNacional", s.CServ)
 	b.KVOpt("CodigoTributacaoMunicipio", s.CTribMun)
 	// CodigoNBS alimenta o <CodigoNbs> do layout ABRASF (tsCodigoNbs, 9
-	// caracteres, entre CodigoTributacaoMunicipio e Discriminacao). Faltava aqui
-	//: o builder do Padrão Nacional já emitia, então o campo cNBS do contrato
+	// caracteres, entre CodigoTributacaoMunicipio e Discriminacao). Faltava
+	// aqui: o builder do Padrão Nacional já emitia, então o campo cNBS do contrato
 	// era simplesmente descartado nos municípios não-PN. Provedores que suprimem
 	// a tag (NrOcorrCodigoNBS=-1: SigCorp, GovDigital, Etherium, Sudoeste) seguem
 	// sem ela, o que é do provedor, não do pedido.

@@ -184,7 +184,7 @@ func (p *poolWorkers) chamar(pedido Pedido) (Resposta, error) {
 	res, err := d.cli.Do(req)
 	if err != nil {
 		var falha error
-		falha, mortoNoDial = erroDeTransporte(d, pedido, err)
+		mortoNoDial, falha = erroDeTransporte(d, pedido, err)
 		return Resposta{}, falha
 	}
 	defer func() { _ = res.Body.Close() }()
@@ -228,17 +228,17 @@ func erroDaResposta(resp Resposta) error {
 //   - queda depois de enviada num método LOCAL (gerar, validar, renderizar) →
 //     nada saiu do host, então não há desfecho a descobrir: é ErrUnavailable de
 //     novo, e repetir é seguro. Ver metodosLocais em rpc.go.
-func erroDeTransporte(d *destino, p Pedido, err error) (falha error, falhouNoDial bool) {
+func erroDeTransporte(d *destino, p Pedido, err error) (falhouNoDial bool, falha error) {
 	var opErr *net.OpError
 	if errors.As(err, &opErr) && opErr.Op == "dial" {
-		return fmt.Errorf("worker fiscal %s inacessível (%w): %w", d.rotulo, err, ErrUnavailable), true
+		return true, fmt.Errorf("worker fiscal %s inacessível (%w): %w", d.rotulo, err, ErrUnavailable)
 	}
 	if metodosLocais[p.Metodo] {
-		return fmt.Errorf("worker fiscal %s caiu durante %s/%s (%w): a operação não transmite nada, repetir é seguro: %w",
-			d.rotulo, p.Servico, p.Metodo, err, ErrUnavailable), false
+		return false, fmt.Errorf("worker fiscal %s caiu durante %s/%s (%w): a operação não transmite nada, repetir é seguro: %w",
+			d.rotulo, p.Servico, p.Metodo, err, ErrUnavailable)
 	}
-	return fmt.Errorf("worker fiscal %s falhou durante %s/%s (%w): confira antes de repetir: %w",
-		d.rotulo, p.Servico, p.Metodo, err, ErrIndeterminado), false
+	return false, fmt.Errorf("worker fiscal %s falhou durante %s/%s (%w): confira antes de repetir: %w",
+		d.rotulo, p.Servico, p.Metodo, err, ErrIndeterminado)
 }
 
 // --- implementação das interfaces -------------------------------------------

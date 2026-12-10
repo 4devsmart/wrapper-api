@@ -86,7 +86,7 @@ type ACBr struct {
 	LogPath  string
 }
 
-// String e LogValue existem porque a Config carrega o AuthToken, que é o Bearer
+// LogValue e String existem porque a Config carrega o AuthToken, que é o Bearer
 // aceito pela API: vazado num log, ele permite a qualquer um transmitir
 // documentos com o certificado que enviar.
 //

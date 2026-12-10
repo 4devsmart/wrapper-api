@@ -12,6 +12,7 @@ import (
 // Layout é a família de layout de entrada resolvida para um município.
 type Layout string
 
+// As famílias de entrada que o módulo traduz.
 const (
 	LayoutPadraoNacional Layout = "padrao_nacional"
 	LayoutAbrasf         Layout = "abrasf"

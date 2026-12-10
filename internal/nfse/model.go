@@ -269,7 +269,7 @@ type ComExt struct {
 
 // InfoCompl são informações complementares (seção [InformacoesComplementares]).
 type InfoCompl struct {
-	IdDocTec string   `json:"idDocTec,omitempty"`
+	IDDocTec string   `json:"idDocTec,omitempty"`
 	DocRef   string   `json:"docRef,omitempty"`
 	XPed     string   `json:"xPed,omitempty"`
 	XInfComp string   `json:"xInfComp,omitempty"`
@@ -390,7 +390,7 @@ type IBSCBSDPS struct {
 	OperxCidade       string      `json:"operxCidade,omitempty"`       // Cidade da operação com o exterior.
 	ConsumoPessoal    string      `json:"consumoPessoal,omitempty"`    // Indica consumo pessoal (0 ou 1).
 	IndOpeOne         string      `json:"indOpeOne,omitempty"`         // Indica operação com alíquota única (0 ou 1).
-	IdLocalIncidencia string      `json:"idLocalIncidencia,omitempty"` // Local de incidência, no vocabulário do eGoverneISS.
+	IDLocalIncidencia string      `json:"idLocalIncidencia,omitempty"` // Local de incidência, no vocabulário do eGoverneISS.
 	Dest              *DestIBS    `json:"dest,omitempty"`              // destinatário (seção [Destinatario])
 	Imovel            *ImovelIBS  `json:"imovel,omitempty"`            // imóvel (seção [Imovel])
 	Documentos        []DocReeRep `json:"documentos,omitempty"`        // gReeRepRes ([DocumentosNNNN])
@@ -772,7 +772,7 @@ type EventoServico struct {
 	XNome       string `json:"xNome,omitempty"`                // Nome do evento.
 	DtIni       string `json:"dtIni,omitempty" fmt:"data"`     // Data de início do evento.
 	DtFim       string `json:"dtFim,omitempty" fmt:"data"`     // Data de encerramento do evento.
-	IdAtvEvt    string `json:"idAtvEvt,omitempty"`             // Identificador da atividade do evento.
+	IDAtvEvt    string `json:"idAtvEvt,omitempty"`             // Identificador da atividade do evento.
 	Opcao       int    `json:"atividadeEventoOpcao,omitempty"` // Opção da atividade, no layout do provedor.
 	CEP         string `json:"CEP,omitempty"`                  // CEP do local do evento.
 	XMunicipio  string `json:"xMunicipio,omitempty"`           // Nome do município do evento.
