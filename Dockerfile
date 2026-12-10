@@ -31,7 +31,7 @@ RUN tar -xzf /tmp/schemas.tar.gz -C /artifacts \
     && rm /tmp/schemas.tar.gz /tmp/schemas-nfe.tar.gz
 
 # --- build Go ---------------------------------------------------------------
-FROM --platform=linux/amd64 golang:1.27.3-bookworm AS gobuild
+FROM --platform=linux/amd64 golang:1.27.4-bookworm AS gobuild
 WORKDIR /app
 
 # Libs NEEDED pelo .so: o linker precisa delas para resolver as referências
