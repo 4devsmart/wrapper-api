@@ -299,3 +299,9 @@ func validarCertificado(c fiscal.Certificado) error {
 func (o *Operador) erroDaLib(res acbr.Result, err error) error {
 	return fiscal.ErroDaLib("NF-e", res, err)
 }
+
+// erroDaLibComDica é erroDaLib com o que fazer se o desfecho ficar
+// indeterminado, para a operação que não se resolve pela consulta da chave.
+func (o *Operador) erroDaLibComDica(res acbr.Result, err error, dica string) error {
+	return fiscal.ErroDaLibComDica("NF-e", res, err, dica)
+}

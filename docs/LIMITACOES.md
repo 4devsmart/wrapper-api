@@ -153,8 +153,8 @@ cada carta substitui a anterior. Sequência repetida volta 573.
 
 **O que foi exercitado contra a SEFAZ:** em homologação no DF, o status, a
 transmissão (rejeitada por IE, cStat 209), as duas consultas, o cancelamento e a
-CC-e (rejeitados por chave inexistente, 494). A inutilização foi aceita (102, e
-563 na repetição, ambos com o procInutNFe); a ciência foi registrada no Ambiente
+CC-e (rejeitados por chave inexistente, 494). A inutilização foi aceita (102 com o
+procInutNFe, e 563 na repetição); a ciência foi registrada no Ambiente
 Nacional (136, com o procEventoNFe); a distribuição respondeu (137); e o DANFE
 foi gerado pela lib na imagem. Uma nota **autorizada** ainda não passou por este
 serviço, nem um cancelamento ou CC-e registrado: o nfeProc e esses eventos estão

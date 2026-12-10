@@ -22,9 +22,15 @@ const (
 	maxSerieNFe              = 999
 )
 
-// cStat da inutilização que deixam a faixa inutilizada; o 563 é o pedido
-// repetido de uma faixa que já está (a lib monta o procInutNFe nos dois).
-var cStatInutilizada = map[int]bool{102: true, 563: true}
+const (
+	cStatInutilizacaoHomologada = 102
+	// cStatInutilizacaoRepetida é o pedido de uma faixa já inutilizada. A
+	// faixa está inutilizada, mas o XML que a lib monta junta o pedido com ESTA
+	// rejeição: não é o procInutNFe da homologação, e não volta como se fosse.
+	cStatInutilizacaoRepetida = 563
+	anoMinimoInutilizacao     = 2010 // a lib escreve o ano com os dois últimos dígitos
+	dicaInutilizacao          = "repetir é seguro: se a faixa já foi inutilizada, volta 563"
+)
 
 // reDocumento aceita o CPF e o CNPJ, inclusive o alfanumérico (NT 2025.001),
 // que a lib já reconhece.
@@ -56,7 +62,7 @@ func (o *Operador) Inutilizar(ctx context.Context, p PedidoInutilizacao) (Respos
 	registrar(ctx, uf, p.Ambiente)
 	res, err := o.lib.Inutilizar(ctx, o.sessao(inut.CNPJCPF, uf, p.Ambiente, p.Certificado), inut)
 	if err != nil {
-		return RespostaInutilizacao{}, o.erroDaLib(res, err)
+		return RespostaInutilizacao{}, o.erroDaLibComDica(res, err, dicaInutilizacao)
 	}
 	switch {
 	case res.Codigo == retornoDocumentoInvalido:
@@ -64,12 +70,13 @@ func (o *Operador) Inutilizar(ctx context.Context, p PedidoInutilizacao) (Respos
 			"emitente não é um CNPJ ou CPF válido; nada foi enviado")
 	case res.Codigo != 0:
 		// A lib monta, assina e envia na mesma chamada.
-		return RespostaInutilizacao{}, o.erroDaLib(res,
-			fmt.Errorf("NFE_Inutilizar retornou %d: %w", res.Codigo, acbr.ErrIndeterminado))
+		return RespostaInutilizacao{}, o.erroDaLibComDica(res,
+			fmt.Errorf("NFE_Inutilizar retornou %d: %w", res.Codigo, acbr.ErrIndeterminado), dicaInutilizacao)
 	}
 	r, ok := respostaDaInutilizacao(res.Resposta)
 	if !ok {
-		return RespostaInutilizacao{}, o.erroDaLib(res, fmt.Errorf("resposta da inutilização ilegível: %w", acbr.ErrIndeterminado))
+		return RespostaInutilizacao{}, o.erroDaLibComDica(res,
+			fmt.Errorf("resposta da inutilização ilegível: %w", acbr.ErrIndeterminado), dicaInutilizacao)
 	}
 	r.UF, r.Serie, r.NumeroInicial, r.NumeroFinal, r.Ano = uf, inut.Serie, inut.NumeroInicial, inut.NumeroFinal, inut.Ano
 	registrarDesfecho(ctx, r.Status, r.CStat)
@@ -93,15 +100,16 @@ func conferirInutilizacao(p PedidoInutilizacao) (acbr.InutilizacaoNFe, string, e
 		return acbr.InutilizacaoNFe{}, "", httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"numero_inicial e numero_final fecham a faixa: de 1 a 999999999, o inicial até o final")
 	}
-	if p.Serie < 0 || p.Serie > maxSerieNFe {
+	// Série ausente não vira série 0: inutilizaria a faixa errada.
+	if p.Serie == nil || *p.Serie < 0 || *p.Serie > maxSerieNFe {
 		return acbr.InutilizacaoNFe{}, "", httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
-			"serie vai de 0 a 999")
+			"serie é obrigatória, de 0 a 999")
 	}
 	ano := p.Ano
 	if ano == 0 {
 		ano = time.Now().In(inifmt.LocalDoCodigoUF(cuf)).Year()
 	}
-	if ano < 2006 || ano > 2099 {
+	if ano < anoMinimoInutilizacao || ano > 2099 {
 		return acbr.InutilizacaoNFe{}, "", httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"ano é o da numeração, com 4 dígitos")
 	}
@@ -114,7 +122,7 @@ func conferirInutilizacao(p PedidoInutilizacao) (acbr.InutilizacaoNFe, string, e
 		Justificativa: just,
 		Ano:           ano,
 		Modelo:        55,
-		Serie:         p.Serie,
+		Serie:         *p.Serie,
 		NumeroInicial: p.NumeroInicial,
 		NumeroFinal:   p.NumeroFinal,
 	}, uf, nil
@@ -133,7 +141,8 @@ func respostaDaInutilizacao(resp string) (RespostaInutilizacao, bool) {
 		DataRecebimento: i["dhrecbto"],
 		Status:          "rejeitado",
 	}
-	if cStatInutilizada[r.CStat] {
+	switch r.CStat {
+	case cStatInutilizacaoHomologada:
 		r.Status = "inutilizado"
 		r.Protocolo = i["nprot"]
 		// A lib escreve a raiz como ProcInutNFe, com maiúscula, ao contrário
@@ -141,6 +150,9 @@ func respostaDaInutilizacao(resp string) (RespostaInutilizacao, bool) {
 		if x := i["xml"]; strings.Contains(strings.ToLower(x), "<procinutnfe") {
 			r.XMLBase64 = fiscal.Base64(x)
 		}
+	case cStatInutilizacaoRepetida:
+		r.Status = "inutilizado"
+		r.Protocolo = i["nprot"]
 	}
 	return r, true
 }

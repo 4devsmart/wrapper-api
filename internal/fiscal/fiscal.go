@@ -220,6 +220,12 @@ func SoDigitos(s string) string {
 //   - indeterminado: o pedido PODE ter chegado à SEFAZ; repetir pode duplicar (502);
 //   - o resto: a lib falhou de forma conhecida (502).
 func ErroDaLib(doc string, res acbr.Result, err error) *httpx.Erro {
+	return ErroDaLibComDica(doc, res, err, "NÃO repita: consulte pela chave para saber o desfecho")
+}
+
+// ErroDaLibComDica é ErroDaLib com o que fazer no desfecho indeterminado dito
+// pela operação: nem toda operação tem chave, e em algumas repetir é seguro.
+func ErroDaLibComDica(doc string, res acbr.Result, err error, dica string) *httpx.Erro {
 	detalhes := detalhesDaLib(res)
 	codigo := codigoDoErroDaLib(err)
 	switch codigo {
@@ -231,7 +237,7 @@ func ErroDaLib(doc string, res acbr.Result, err error) *httpx.Erro {
 			"esta operação não existe para "+doc, detalhes)
 	case "desfecho_indeterminado":
 		return httpx.ErroComDetalhes(http.StatusBadGateway, codigo,
-			"a operação pode ter sido transmitida e a resposta se perdeu: NÃO repita: consulte pela chave para saber o desfecho",
+			"a operação pode ter sido transmitida e a resposta se perdeu: "+dica,
 			detalhes)
 	default:
 		return httpx.ErroComDetalhes(http.StatusBadGateway, codigo,

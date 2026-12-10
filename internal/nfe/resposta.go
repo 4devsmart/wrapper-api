@@ -67,6 +67,11 @@ func lerINI(resp string) (s secoes, ok bool) {
 			}
 		}
 	}
+	// Linha acima do teto do buffer interrompe a leitura: meia resposta não é
+	// resposta (na distribuição, avançaria o cursor por documentos não lidos).
+	if sc.Err() != nil {
+		return nil, false
+	}
 	return s, true
 }
 

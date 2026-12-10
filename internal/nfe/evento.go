@@ -39,6 +39,10 @@ var cStatEventoRegistrado = map[int]bool{
 	155: true, // cancelamento homologado fora de prazo
 }
 
+// dicaEvento é o que fazer com o evento de desfecho indeterminado: o mesmo
+// evento, se já registrado, volta como duplicidade (573), sem efeito.
+const dicaEvento = "repetir o mesmo evento é seguro: se ele já foi registrado, volta a rejeição 573"
+
 var reProtocolo = regexp.MustCompile(`^\d{15}$`)
 
 // condUsoCCe é o xCondUso da CC-e, um dos dois valores que o XSD admite (o sem
@@ -161,7 +165,7 @@ func (o *Operador) enviarEvento(ctx context.Context, e evento, ambiente string, 
 	registrar(ctx, uf, ambiente)
 	res, err := o.lib.Cancelar(ctx, o.sessao(e.documentoDoAutor(), uf, ambiente, cert), e.ini())
 	if err != nil {
-		return RespostaEvento{}, o.erroDaLib(res, err)
+		return RespostaEvento{}, o.erroDaLibComDica(res, err, dicaEvento)
 	}
 	if res.Codigo != 0 && falhaDeSchemaDoEvento(res.Resposta) {
 		registrarDesfecho(ctx, "schema_invalido", 0)
@@ -172,12 +176,13 @@ func (o *Operador) enviarEvento(ctx context.Context, e evento, ambiente string, 
 	if res.Codigo != 0 {
 		// A lib assina e envia na mesma chamada; a exceção não diz se o evento
 		// saiu. A consulta pela chave mostra se a nota ficou cancelada.
-		return RespostaEvento{}, o.erroDaLib(res,
-			fmt.Errorf("NFE_EnviarEvento retornou %d: %w", res.Codigo, acbr.ErrIndeterminado))
+		return RespostaEvento{}, o.erroDaLibComDica(res,
+			fmt.Errorf("NFE_EnviarEvento retornou %d: %w", res.Codigo, acbr.ErrIndeterminado), dicaEvento)
 	}
 	r, ok := respostaDoEvento(res.Resposta)
 	if !ok {
-		return RespostaEvento{}, o.erroDaLib(res, fmt.Errorf("resposta do evento ilegível: %w", acbr.ErrIndeterminado))
+		return RespostaEvento{}, o.erroDaLibComDica(res,
+			fmt.Errorf("resposta do evento ilegível: %w", acbr.ErrIndeterminado), dicaEvento)
 	}
 	r.Chave, r.Evento, r.Sequencia = fiscal.Primeiro(r.Chave, e.chave), e.tipo, e.seq
 	registrarDesfecho(ctx, r.Status, r.CStat)
@@ -240,6 +245,12 @@ func textoLivre(campo, s string, maxRunas int) (string, error) {
 			campo+" precisa ter de 15 a "+strconv.Itoa(maxRunas)+" caracteres (veio com "+strconv.Itoa(n)+")")
 	}
 	for _, r := range s {
+		// Controle (C0, DEL, C1) o XSD não aceita, e o NUL cortaria a string
+		// C a caminho da lib, depois desta conferência de tamanho.
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
+			return "", httpx.NovoErro(http.StatusBadRequest, "pedido_invalido",
+				campo+" tem caractere de controle")
+		}
 		if r > 0xFF {
 			return "", httpx.ErroComDetalhes(http.StatusBadRequest, "pedido_invalido",
 				campo+" só aceita caracteres de Latin-1 (sem travessão, aspas curvas ou emoji)",

@@ -240,3 +240,18 @@ func TestCartaCorrecao_Recusas(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestTextoLivre_RecusaControle(t *testing.T) {
+	for _, s := range []string{"Nota emitida em\x00 duplicidade", "Nota emitida em\x1b duplicidade", "Nota emitida em\u0080 duplicidade"} {
+		if _, err := textoLivre("justificativa", s, 255); err == nil {
+			t.Errorf("%q passou", s)
+		}
+	}
+}
+
+func TestLerINI_LinhaAcimaDoTetoNaoEhResposta(t *testing.T) {
+	resp := "[DistribuicaoDFe]\nultNSU=5\n[ResDFe001]\nXML=" + strings.Repeat("x", 17*1024*1024) + "\n"
+	if _, ok := lerINI(resp); ok {
+		t.Error("meia resposta foi aceita")
+	}
+}

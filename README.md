@@ -302,9 +302,10 @@ foi consumido e o documento se guarda); rejeitada é 422 com `cstat` e `motivo`.
 | Módulo | Rotas (sob `/v1`) |
 |---|---|
 | `nfse` | `xml` · `transmissao` · `eventos/{2 tipos}` · `consulta` · `consulta-dps` · `consultas/{5 tipos}` · `distribuicao` · `pdf` · `municipios/{codigo}` |
-| `nfe` | `xml` · `transmissao` · `consulta` · `status` · `eventos/cancelamento` · `eventos/carta-correcao` · `inutilizacao` · `pdf` · `eventos/manifestacao` · `distribuicao` |
+| `nfe` | `xml` · `transmissao` · `consulta` · `status` · `eventos/{3 tipos}` · `inutilizacao` · `distribuicao` · `pdf` |
 
-Eventos: `cancelamento`, `substituicao`.
+Eventos da NFS-e: `cancelamento`, `substituicao`. Da NF-e: `cancelamento`,
+`carta-correcao`, `manifestacao`.
 
 **Quase tudo é POST**, inclusive consultas: toda operação que fala com o fisco
 carrega o certificado no corpo, e certificado não vai em query string.

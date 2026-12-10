@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,7 +24,7 @@ func (l *libInut) Inutilizar(_ context.Context, t acbr.Sessao, inut acbr.Inutili
 
 func pedidoInut() PedidoInutilizacao {
 	return PedidoInutilizacao{
-		UF: "sp", Emitente: "11.222.333/0001-81", Serie: 1, NumeroInicial: 10, NumeroFinal: 12, Ano: 2026,
+		UF: "sp", Emitente: "11.222.333/0001-81", Serie: new(1), NumeroInicial: 10, NumeroFinal: 12, Ano: 2026,
 		Justificativa: "Numeracao pulada por falha no sistema emissor",
 		Ambiente:      "homologacao", Certificado: certTeste,
 	}
@@ -75,6 +76,24 @@ func TestInutilizar_Rejeitada(t *testing.T) {
 	}
 }
 
+func TestInutilizar_RepetidaNaoDevolveORetornoComoProva(t *testing.T) {
+	lib := &libInut{res: acbr.Result{Resposta: respostaInut(563, procInut)}}
+	r, err := NovoOperador(lib).Inutilizar(context.Background(), pedidoInut())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Status != "inutilizado" || r.Protocolo == "" || r.XMLBase64 != "" || statusDaInutilizacao(r) != 200 {
+		t.Errorf("resposta = %+v", r)
+	}
+}
+
+func TestInutilizar_IndeterminadoDizQueRepetirEhSeguro(t *testing.T) {
+	_, err := NovoOperador(&libInut{res: acbr.Result{Codigo: -10}}).Inutilizar(context.Background(), pedidoInut())
+	if err == nil || !strings.Contains(err.Error(), "volta 563") || strings.Contains(err.Error(), "chave") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestInutilizar_AnoPadraoEhOCorrenteNaUF(t *testing.T) {
 	p := pedidoInut()
 	p.Ano = 0
@@ -120,8 +139,10 @@ func TestInutilizar_Recusas(t *testing.T) {
 		"faixa invertida":   com(func(p *PedidoInutilizacao) { p.NumeroInicial, p.NumeroFinal = 12, 10 }),
 		"número zero":       com(func(p *PedidoInutilizacao) { p.NumeroInicial = 0 }),
 		"número grande":     com(func(p *PedidoInutilizacao) { p.NumeroFinal = 1_000_000_000 }),
-		"série 1000":        com(func(p *PedidoInutilizacao) { p.Serie = 1000 }),
+		"série 1000":        com(func(p *PedidoInutilizacao) { p.Serie = new(1000) }),
+		"sem série":         com(func(p *PedidoInutilizacao) { p.Serie = nil }),
 		"ano com 2 dígitos": com(func(p *PedidoInutilizacao) { p.Ano = 26 }),
+		"ano de 1 dígito":   com(func(p *PedidoInutilizacao) { p.Ano = 2009 }),
 		"justificativa":     com(func(p *PedidoInutilizacao) { p.Justificativa = "pulei" }),
 		"sem certificado":   com(func(p *PedidoInutilizacao) { p.Certificado.PFXBase64 = "" }),
 	}

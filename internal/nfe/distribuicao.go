@@ -3,10 +3,13 @@ package nfe
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/4devsmart/wrapper-api/internal/acbr"
@@ -21,6 +24,18 @@ const (
 )
 
 var reNSU = regexp.MustCompile(`^\d{1,15}$`)
+
+// maxNSULib é o maior NSU que a lib passa adiante: ela o lê como inteiro de 32
+// bits, e acima disso troca por 0 em silêncio (recomeçaria do início).
+const maxNSULib = math.MaxInt32
+
+func nsuValido(s string) bool {
+	if !reNSU.MatchString(s) {
+		return false
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	return err == nil && n <= maxNSULib
+}
 
 // prefixosDistribuicao são as seções de documento da resposta
 // (TDistribuicaoDFeResposta): resumo de NF-e ou NF-e completa, resumo de
@@ -44,7 +59,8 @@ func (o *Operador) Distribuir(ctx context.Context, p PedidoDistribuicao) (Respos
 	registrar(ctx, uf, p.Ambiente)
 	res, err := o.lib.DistribuirDFe(ctx, o.sessao(dist.CNPJCPF, uf, p.Ambiente, p.Certificado), dist)
 	if err != nil {
-		return RespostaDistribuicao{}, o.erroDaLib(res, err)
+		// Leitura: a queda do worker no meio não deixa nada pela metade.
+		return RespostaDistribuicao{}, o.erroDaLibComDica(res, err, "a distribuição é leitura: repetir é seguro")
 	}
 	switch {
 	case res.Codigo == retornoDocumentoInvalido:
@@ -52,12 +68,11 @@ func (o *Operador) Distribuir(ctx context.Context, p PedidoDistribuicao) (Respos
 			"interessado não é um CNPJ ou CPF válido; nada foi enviado")
 	case res.Codigo != 0:
 		return RespostaDistribuicao{}, o.erroDaLib(res,
-			fmt.Errorf("NFE_DistribuicaoDFe retornou %d: %w", res.Codigo, acbr.ErrIndeterminado))
+			fmt.Errorf("NFE_DistribuicaoDFe retornou %d", res.Codigo))
 	}
 	r, ok := respostaDaDistribuicao(res.Resposta)
 	if !ok {
-		return RespostaDistribuicao{}, o.erroDaLib(res,
-			fmt.Errorf("resposta da distribuição ilegível: %w", acbr.ErrIndeterminado))
+		return RespostaDistribuicao{}, o.erroDaLib(res, errors.New("resposta da distribuição ilegível"))
 	}
 	registrarDesfecho(ctx, r.Status, r.CStat)
 	return r, nil
@@ -75,10 +90,10 @@ func conferirDistribuicao(p PedidoDistribuicao) (acbr.DistribuicaoNFe, string, e
 		return acbr.DistribuicaoNFe{}, "", err
 	}
 	d := acbr.DistribuicaoNFe{CUFAutor: cuf, CNPJCPF: doc}
-	ult, nsu, chave := strings.TrimSpace(p.UltNSU), strings.TrimSpace(p.NSU), fiscal.SoDigitos(p.Chave)
+	ult, nsu, chaveInformada := strings.TrimSpace(p.UltNSU), strings.TrimSpace(p.NSU), strings.TrimSpace(p.Chave)
 	informados := 0
-	for _, v := range []string{ult, nsu, p.Chave} {
-		if strings.TrimSpace(v) != "" {
+	for _, v := range []string{ult, nsu, chaveInformada} {
+		if v != "" {
 			informados++
 		}
 	}
@@ -87,22 +102,23 @@ func conferirDistribuicao(p PedidoDistribuicao) (acbr.DistribuicaoNFe, string, e
 			"informe só um entre ult_nsu, nsu e chave")
 	}
 	switch {
-	case p.Chave != "":
+	case chaveInformada != "":
+		chave := fiscal.SoDigitos(chaveInformada)
 		if err := conferirChave(chave); err != nil {
 			return acbr.DistribuicaoNFe{}, "", err
 		}
 		d.Chave = chave
 	case nsu != "":
-		if !reNSU.MatchString(nsu) {
+		if !nsuValido(nsu) {
 			return acbr.DistribuicaoNFe{}, "", httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
-				"nsu tem até 15 dígitos")
+				"nsu é numérico, até 2147483647")
 		}
 		d.NSU = nsu
 	default:
 		d.UltNSU = fiscal.Primeiro(ult, "0")
-		if !reNSU.MatchString(d.UltNSU) {
+		if !nsuValido(d.UltNSU) {
 			return acbr.DistribuicaoNFe{}, "", httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
-				"ult_nsu tem até 15 dígitos")
+				"ult_nsu é numérico, até 2147483647")
 		}
 	}
 	return d, uf, nil

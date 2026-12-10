@@ -813,7 +813,8 @@ paths:
 
         Falha no XSD do evento é `422 schema_invalido`, sem nada enviado.
         `502 desfecho_indeterminado` significa que o evento pode ter sido
-        registrado. Consulte a nota pela chave: `cancelado` confirma.
+        registrado. Repetir é seguro (o já registrado volta 573), e a consulta
+        pela chave mostra `cancelado`.
       requestBody:
         required: true
         content:
@@ -827,7 +828,7 @@ paths:
               schema: { $ref: "#/components/schemas/RespostaEventoNFe" }
         "400": { $ref: "#/components/responses/Erro400" }
         "422":
-          description: Cancelamento rejeitado pela SEFAZ (corpo completo), ou chave de outro modelo (envelope de erro)
+          description: Cancelamento rejeitado pela SEFAZ (corpo completo), ou chave de outro modelo e evento fora do XSD (envelope de erro)
           content:
             application/json:
               schema:
@@ -866,7 +867,7 @@ paths:
               schema: { $ref: "#/components/schemas/RespostaEventoNFe" }
         "400": { $ref: "#/components/responses/Erro400" }
         "422":
-          description: Carta rejeitada pela SEFAZ (corpo completo), ou chave de outro modelo (envelope de erro)
+          description: Carta rejeitada pela SEFAZ (corpo completo), ou chave de outro modelo e evento fora do XSD (envelope de erro)
           content:
             application/json:
               schema:
@@ -885,9 +886,10 @@ paths:
         será usada. Faixa de um número é `numero_inicial` igual ao
         `numero_final`. O ano é o da numeração; vazio é o corrente na UF.
 
-        Inutilizada é 200 com o procInutNFe, que se guarda como prova; 563 diz
-        que a faixa já estava inutilizada e também volta 200. Rejeitada é 422
-        com `cstat` e `motivo` (241 é número já usado). `502
+        Inutilizada é 200 com o procInutNFe, que se guarda como prova. 563 diz
+        que a faixa já estava inutilizada: volta 200 com o protocolo, mas sem
+        XML, porque o que a SEFAZ devolve aí é a rejeição, não a homologação.
+        Rejeitada é 422 com `cstat` e `motivo` (241 é número já usado). `502
         desfecho_indeterminado` significa que o pedido pode ter chegado:
         repetir é seguro, porque a faixa já inutilizada volta 563.
       requestBody:
@@ -943,12 +945,13 @@ paths:
         O destinatário de uma NF-e se manifesta sobre ela no Ambiente Nacional,
         assinando com o próprio certificado: `ciencia` (sabe da nota, ainda
         sem confirmar), `confirmacao`, `desconhecimento` ou `nao_realizada`,
-        esta com `justificativa`. A ciência é o que libera o XML completo na
-        distribuição, onde antes só vinha o resumo.
+        esta com `justificativa`. A ciência ou a confirmação liberam o XML
+        completo na distribuição, onde antes só vinha o resumo.
 
-        Registrada é 200 com o procEventoNFe; rejeitada é 422 com `cstat` e
-        `motivo` (573 é manifestação repetida). `502 desfecho_indeterminado`
-        pede uma consulta pela distribuição antes de repetir.
+        Registrada é 200 com o procEventoNFe (135, ou 136 quando a nota ainda
+        não está no AN); rejeitada é 422 com `cstat` e `motivo` (573 é
+        manifestação repetida). Depois de `502 desfecho_indeterminado`, repetir
+        é seguro: a já registrada volta 573.
       requestBody:
         required: true
         content:
@@ -962,10 +965,13 @@ paths:
               schema: { $ref: "#/components/schemas/RespostaEventoNFe" }
         "400": { $ref: "#/components/responses/Erro400" }
         "422":
-          description: Manifestação rejeitada, ou o evento não passou no XSD (`schema_invalido`)
+          description: Manifestação rejeitada pela SEFAZ (corpo completo), ou chave de outro modelo e evento fora do XSD (envelope de erro)
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/RespostaEventoNFe" }
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/RespostaEventoNFe" }
+                  - { $ref: "#/components/schemas/Erro" }
         "502": { $ref: "#/components/responses/Erro502" }
         "503": { $ref: "#/components/responses/Erro503" }
 
@@ -981,9 +987,10 @@ paths:
         quando ele é igual ao `max_nsu`. `nsu` busca um documento só, e
         `chave` busca uma nota.
 
-        É leitura e pode ser repetida. A SEFAZ limita a frequência: com
-        `nenhum` (137) ou na rejeição 656 (consumo indevido), espere uma hora
-        antes de perguntar de novo.
+        É leitura e pode ser repetida, inclusive depois de 502. Não paralelize a
+        distribuição do mesmo interessado: o cursor é seu. A SEFAZ limita a
+        frequência: com `nenhum` (137) ou na rejeição 656 (consumo indevido),
+        espere uma hora antes de perguntar de novo.
       requestBody:
         required: true
         content:
@@ -997,10 +1004,13 @@ paths:
               schema: { $ref: "#/components/schemas/RespostaDistribuicaoNFe" }
         "400": { $ref: "#/components/responses/Erro400" }
         "422":
-          description: Consulta rejeitada pela SEFAZ
+          description: Consulta rejeitada pela SEFAZ (corpo completo), ou chave de outro modelo (envelope de erro)
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/RespostaDistribuicaoNFe" }
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/RespostaDistribuicaoNFe" }
+                  - { $ref: "#/components/schemas/Erro" }
         "502": { $ref: "#/components/responses/Erro502" }
         "503": { $ref: "#/components/responses/Erro503" }
 
@@ -1159,8 +1169,8 @@ components:
       properties:
         uf: { type: string, description: "Sigla da UF do interessado." }
         interessado: { type: string, description: "CNPJ ou CPF do interessado, o mesmo do certificado." }
-        ult_nsu: { type: string, description: "Último NSU já recebido, até 15 dígitos: a página seguinte começa depois dele." }
-        nsu: { type: string, description: "NSU de um documento só, até 15 dígitos." }
+        ult_nsu: { type: string, description: "Último NSU já recebido, numérico até 2147483647: a página seguinte começa depois dele." }
+        nsu: { type: string, description: "NSU de um documento só, numérico até 2147483647." }
         chave: { type: string, description: "Chave de uma NF-e, 44 dígitos." }
         ambiente: { $ref: "#/components/schemas/Ambiente" }
         certificado: { $ref: "#/components/schemas/Certificado" }
@@ -1198,7 +1208,7 @@ components:
         serie: { type: integer, minimum: 0, maximum: 999, description: "Série da numeração." }
         numero_inicial: { type: integer, minimum: 1, maximum: 999999999, description: "Primeiro número da faixa." }
         numero_final: { type: integer, minimum: 1, maximum: 999999999, description: "Último número da faixa, igual ao inicial para um número só." }
-        ano: { type: integer, description: "Ano da numeração, com 4 dígitos. Vazio é o ano corrente na UF." }
+        ano: { type: integer, minimum: 2010, maximum: 2099, description: "Ano da numeração, com 4 dígitos. Vazio é o ano corrente na UF." }
         justificativa: { type: string, minLength: 15, maxLength: 255, description: "Motivo da inutilização, em Latin-1." }
         ambiente: { $ref: "#/components/schemas/Ambiente" }
         certificado: { $ref: "#/components/schemas/Certificado" }
@@ -1217,7 +1227,7 @@ components:
         motivo: { type: string, description: "Descrição do cStat, como a SEFAZ devolveu." }
         protocolo: { type: string, description: "nProt da inutilização." }
         data_recebimento: { type: string, description: "Data e hora em que a SEFAZ recebeu o pedido." }
-        xml_b64: { type: string, format: byte, description: "O procInutNFe: o pedido assinado com o retorno. Só na faixa inutilizada; guarde como prova." }
+        xml_b64: { type: string, format: byte, description: "O procInutNFe: o pedido assinado com o retorno. Só com o cStat 102; guarde como prova." }
 
     PedidoPDFNFe:
       type: object
@@ -1260,9 +1270,9 @@ components:
       description: "Desfecho de um evento da NF-e na SEFAZ."
       properties:
         chave: { type: string, description: "Chave de acesso da nota." }
-        evento: { type: string, description: "Código do tipo de evento: 110111 é o cancelamento, 110110 a carta de correção." }
+        evento: { type: string, description: "Código do tipo de evento: 110111 cancelamento, 110110 carta de correção, 210200 confirmação, 210210 ciência, 210220 desconhecimento, 210240 operação não realizada." }
         sequencia: { type: integer, description: "nSeqEvento do evento enviado." }
-        status: { type: string, enum: [registrado, rejeitado], description: "registrado é o evento vinculado à nota; no cancelamento, a nota está cancelada." }
+        status: { type: string, enum: [registrado, rejeitado], description: "registrado é o cStat 135, 136 (ainda não vinculado à nota) ou 155; no cancelamento, a nota está cancelada." }
         cstat: { type: integer, description: "cStat da SEFAZ: 135 e 136 registrado, 155 cancelamento fora de prazo; outro é rejeição." }
         motivo: { type: string, description: "Descrição do cStat, como a SEFAZ devolveu." }
         protocolo: { type: string, description: "nProt do EVENTO, diferente do da autorização." }
@@ -7138,7 +7148,9 @@ components:
     Erro502:
       description: |
         A lib ou o webservice falhou. `desfecho_indeterminado` significa que a
-        operação PODE ter sido transmitida: consulte pela chave, não repita.
+        operação PODE ter sido transmitida; a mensagem diz o que fazer (na
+        maioria, consultar pela chave antes de repetir; a descrição da rota diz
+        quando repetir é seguro).
       content: { application/json: { schema: { $ref: "#/components/schemas/Erro" } } }
     Erro503:
       description: Motor fiscal indisponível. A chamada NÃO saiu, repetir é seguro

@@ -135,7 +135,8 @@ type PedidoInutilizacao struct {
 	UF string `json:"uf"`
 	// Emitente é o CNPJ (ou CPF) de quem inutiliza, o mesmo do certificado.
 	Emitente string `json:"emitente"`
-	Serie    int    `json:"serie"`
+	// Serie é ponteiro para que a ausência não passe por série 0.
+	Serie *int `json:"serie"`
 	// NumeroInicial e NumeroFinal fecham a faixa; um número só é a faixa de um.
 	NumeroInicial int `json:"numero_inicial"`
 	NumeroFinal   int `json:"numero_final"`
@@ -160,7 +161,8 @@ type RespostaInutilizacao struct {
 	Protocolo       string `json:"protocolo,omitempty"`
 	DataRecebimento string `json:"data_recebimento,omitempty"`
 	// XMLBase64 é o procInutNFe (o pedido assinado com o retorno): guarde-o
-	// como prova da inutilização. Só vem na faixa inutilizada.
+	// como prova da inutilização. Só vem com o 102; no 563 a faixa já estava
+	// inutilizada, e a prova é a do pedido que a inutilizou.
 	XMLBase64 string `json:"xml_b64,omitempty"`
 }
 
@@ -228,7 +230,8 @@ type RespostaDistribuicao struct {
 type DocumentoDistribuido struct {
 	NSU string `json:"nsu"`
 	// Tipo é o schema do documento: resNFe, procNFe, resEvento ou
-	// procEventoNFe. O resumo (resNFe) vira procNFe depois da ciência.
+	// procEventoNFe. O resumo (resNFe) vira procNFe depois da ciência ou da
+	// confirmação.
 	Tipo      string `json:"tipo"`
 	Chave     string `json:"chave,omitempty"`
 	XMLBase64 string `json:"xml_b64"`

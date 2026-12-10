@@ -203,13 +203,14 @@ func TestDistribuir_Recusas(t *testing.T) {
 		return p
 	}
 	casos := map[string]PedidoDistribuicao{
-		"sem UF":           com(func(p *PedidoDistribuicao) { p.UF = "" }),
-		"sem interessado":  com(func(p *PedidoDistribuicao) { p.Interessado = "" }),
-		"dois critérios":   com(func(p *PedidoDistribuicao) { p.UltNSU, p.Chave = "5", chaveSP }),
-		"NSU não numérico": com(func(p *PedidoDistribuicao) { p.NSU = "abc" }),
-		"ult_nsu longo":    com(func(p *PedidoDistribuicao) { p.UltNSU = "1234567890123456" }),
-		"chave curta":      com(func(p *PedidoDistribuicao) { p.Chave = "3526" }),
-		"sem certificado":  com(func(p *PedidoDistribuicao) { p.Certificado.PFXBase64 = "" }),
+		"sem UF":               com(func(p *PedidoDistribuicao) { p.UF = "" }),
+		"sem interessado":      com(func(p *PedidoDistribuicao) { p.Interessado = "" }),
+		"dois critérios":       com(func(p *PedidoDistribuicao) { p.UltNSU, p.Chave = "5", chaveSP }),
+		"NSU não numérico":     com(func(p *PedidoDistribuicao) { p.NSU = "abc" }),
+		"ult_nsu longo":        com(func(p *PedidoDistribuicao) { p.UltNSU = "1234567890123456" }),
+		"NSU acima de 32 bits": com(func(p *PedidoDistribuicao) { p.UltNSU = "3000000000" }),
+		"chave curta":          com(func(p *PedidoDistribuicao) { p.Chave = "3526" }),
+		"sem certificado":      com(func(p *PedidoDistribuicao) { p.Certificado.PFXBase64 = "" }),
 	}
 	for nome, p := range casos {
 		t.Run(nome, func(t *testing.T) {
@@ -222,6 +223,22 @@ func TestDistribuir_Recusas(t *testing.T) {
 				t.Error("pedido recusado chegou à lib")
 			}
 		})
+	}
+}
+
+func TestDistribuir_ChaveEmBrancoEhInicio(t *testing.T) {
+	p := pedidoDist()
+	p.Chave = "  "
+	lib := &libDist{res: acbr.Result{Resposta: respostaDist}}
+	if _, err := NovoOperador(lib).Distribuir(context.Background(), p); err != nil || lib.dist.UltNSU != "0" {
+		t.Errorf("%+v, %v", lib.dist, err)
+	}
+}
+
+func TestDistribuir_FalhaDaLibNaoEhIndeterminada(t *testing.T) {
+	_, err := NovoOperador(&libDist{res: acbr.Result{Codigo: -10}}).Distribuir(context.Background(), pedidoDist())
+	if _, cod := codigoDoErro(t, err); cod != "falha_na_lib" {
+		t.Errorf("leitura não tem desfecho indeterminado: %s", cod)
 	}
 }
 
