@@ -60,6 +60,24 @@ while IFS=$'\t' read -r nome conteudo sha descricao; do
   done < <(find "$tmp/x/$nome" -type f -iname '*.xsd' -print0 | sort -z)
 done < "$LISTA"
 
+# Os schemas que a lib carrega precisam COMPILAR juntos, achatados como estão.
+# Conflito entre pacotes (o mesmo tipo definido em dois arquivos) só aparece
+# assim, e na lib vira recusa de toda operação que valida com aquele schema.
+# A lib valida a NF-e com nfe_v4.00, o lote de eventos com envEvento_v1.00, e o
+# detalhe de cada evento com o e<tipo>.
+command -v xmllint >/dev/null || { echo "ERRO: falta o xmllint (libxml2) para conferir os schemas" >&2; exit 1; }
+echo '<x/>' > "$tmp/vazio.xml"
+# O xmllint sai com erro mesmo com o schema bom (o XML vazio não valida), e com
+# pipefail isso esconderia o grep: a saída é lida antes.
+for s in nfe_v4.00 envEvento_v1.00 e110111_v1.00 e110110_v1.00; do
+  saida="$(xmllint --noout --schema "$tmp/achatado/$s.xsd" "$tmp/vazio.xml" 2>&1 || true)"
+  if grep -q 'failed to compile' <<< "$saida"; then
+    echo "ERRO: $s.xsd não compila com os pacotes achatados:" >&2
+    grep -v 'vazio.xml' <<< "$saida" | head -5 >&2
+    exit 1
+  fi
+done
+
 mkdir -p "$DESTINO" "$tmp/pacote"
 mv "$tmp/achatado" "$tmp/pacote/schemas-nfe"
 tar -C "$tmp/pacote" --sort=name --mtime='2000-01-01 00:00:00Z' \

@@ -4,15 +4,26 @@
 # num diretório só, que é onde a ACBrLib procura (PathSchemas).
 #
 # A ORDEM É A PRECEDÊNCIA: arquivo com o mesmo nome em dois pacotes fica com o
-# do que aparece primeiro. O PL mais novo vem antes, porque o tiposBasico_v1.03
-# dele contém todos os tipos dos pacotes de evento mais antigos.
+# do que aparece primeiro. Só dois nomes se repetem com bytes diferentes:
+#
+#   xmldsig-core-schema_v1.01.xsd  difere só em BOM e fim de linha;
+#   tiposBasico_v1.03.xsd          tem três versões, e aqui a ordem decide.
+#
+# O Evento Genérico vem primeiro porque é o envelope de TODO evento: a lib
+# valida o lote com envEvento_v1.00.xsd, que inclui o leiauteEvento (que define
+# TCOrgaoIBGE) e o tiposBasico_v1.03. As versões do PL e do pacote de
+# cancelamento também definem TCOrgaoIBGE, e com elas o envelope não compila
+# ("TCOrgaoIBGE does already exist"): nenhum evento sairia. Os detalhes do
+# cancelamento (e110111) e da CC-e (e110110) só usam tipos que o genérico tem.
+# Os eventos da reforma do PL usam tipos que só o tiposBasico do PL traz; eles
+# não são expostos, e expô-los pede resolver esse conflito primeiro.
 #
 # Pacote novo do portal: troque a linha, rode `make acbr-schemas-nfe` e confira
 # o diff do que mudou antes de publicar.
 #
 # nome	conteudo	sha256	descrição
-pl010i	DPdtd5rxWgs=	47816c411efac8b585e98d2f7526e9ccf30c96aa4824599f3684270adaf5f25b	PL 010i v1.02 (NT 2025.002 v1.60, NT 2026.011 v1.00): NF-e e eventos da reforma
 generico	zHyCKC788y8=	df3b0ea9b11c93c0738c1331a0f74811063582bbf12581fdd28c7400b70752bc	Evento Genérico v1.01: envEvento
+pl010i	DPdtd5rxWgs=	47816c411efac8b585e98d2f7526e9ccf30c96aa4824599f3684270adaf5f25b	PL 010i v1.02 (NT 2025.002 v1.60, NT 2026.011 v1.00): NF-e e eventos da reforma
 canc	0Yynu2Ck+bM=	71ccd5fcc48f9604a2a8965146df45e3b73e96e87942ab3391be0d55cc0df718	Evento Cancelamento (21/12/2018)
 cce	+0MSTVshMl8=	c300695ae3344dcb0c000ec806559e7392c54f7be99599274965050112771f77	Evento CC-e v1.01
 manif	Q7x6aqhBAy4=	05877dd4a4a42ea7e1b251a2c2ecc365d3c73f3a1a9794760486db7cbe2a116e	Evento Manifestação do Destinatário v1.01
