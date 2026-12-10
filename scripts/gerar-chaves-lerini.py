@@ -45,6 +45,11 @@ DOCUMENTOS = {
     "nfse": (["ACBrNFSeX/Base/Provedores/ACBrNFSeX.LerIni.pas",
               "ACBrNFSeX/Base/WebServices/ACBrNFSeXWebserviceBase.pas"],
              "internal/nfse/testdata/lerini_chaves.tsv"),
+    # O leitor da NF-e herda de TDFeRTCIniReader: os grupos da Reforma
+    # (IBSCBS, gCredPresIBSZFM...) são lidos pela classe base.
+    "nfe": (["ACBrNFe/Base/ACBrNFe.IniReader.pas",
+             "ACBrDFe.RTC.IniReader.pas"],
+            "internal/nfe/testdata/lerini_chaves.tsv"),
 }
 
 # A classe base da Reforma lê a mesma seção com ou sem índice, conforme quem chama:
@@ -126,11 +131,48 @@ def extrair(caminhos):
     return pares
 
 
+# Seção cujo nome chega por PARÂMETRO:
+#
+#     procedure Ler_gIBSCBSCredPres(...; const Grupo: string; Idx: Integer);
+#       sSecao := Grupo + IntToStrZero(Idx, 3);
+#     ...
+#     Ler_gIBSCBSCredPres(AINIRec, X.gIBSCredPres, 'gIBSCredPres', Idx);
+#
+# A atribuição não tem literal nenhum, e sem isto as chaves lidas ali ficavam
+# sem seção: o snapshot as perdia, e o gate acusaria de chave morta o grupo de
+# crédito presumido da NF-e, que a biblioteca lê. Os nomes possíveis são os
+# literais passados nas chamadas do procedimento que declara o parâmetro.
+PARAM_TEXTO = re.compile(r"procedure\s+(?:\w+\.)?(\w+)\s*\(([^)]*)\)", re.S)
+
+
+def parametros_de_secao(texto):
+    """{nome do parâmetro: [literais passados a ele]} das procedures com const X: string."""
+    out = {}
+    for m in PARAM_TEXTO.finditer(texto):
+        proc, assinatura = m.group(1), m.group(2)
+        for pm in re.finditer(r"\bconst\s+(\w+)\s*:\s*string", assinatura):
+            literais = []
+            for chamada in re.finditer(r"\b" + proc + r"\s*\(([^;]*?)\)\s*;", texto):
+                if "procedure" in texto[max(0, chamada.start() - 20):chamada.start()]:
+                    continue
+                literais += [lit for lit in LITERAL.findall(chamada.group(1)) if lit]
+            if literais:
+                out.setdefault(pm.group(1), []).extend(literais)
+    return out
+
+
 def extrair_de(caminho):
     texto = caminho.read_text(encoding="latin-1")
+    params = parametros_de_secao(texto)
     eventos = []
     for m in ATRIBUICAO.finditer(texto):
-        eventos.append((m.start(), "secao", nomes(m.group(1))))
+        lado = m.group(1)
+        achados = nomes(lado)
+        primeiro = re.match(r"\s*(\w+)\s*\+", lado)
+        if not achados and primeiro and primeiro.group(1) in params:
+            idx = "*" if "IntToStr" in lado else ""
+            achados = sorted({lit + idx for lit in params[primeiro.group(1)]})
+        eventos.append((m.start(), "secao", achados))
     for m in CHAVE_VAR.finditer(texto):
         eventos.append((m.start(), "skey", nomes(m.group(1))))
     for m in CASE.finditer(texto):
