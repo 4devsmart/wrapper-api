@@ -73,7 +73,8 @@ type Args struct {
 	Pagina         int    `json:"pagina,omitempty"`          // ConsultarPorNumero/Faixa
 	NSU            int    `json:"nsu,omitempty"`             // ConsultarDFe (NFS-e/ADN)
 
-	Sub *SubstituicaoNFSe `json:"sub,omitempty"` // SubstituirNFSe
+	Sub  *SubstituicaoNFSe `json:"sub,omitempty"`  // SubstituirNFSe
+	Inut *InutilizacaoNFe  `json:"inut,omitempty"` // Inutilizar (NF-e)
 }
 
 // Resposta devolve o Result da chamada mais o erro, se houve. Result e erro NÃO

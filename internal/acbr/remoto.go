@@ -379,3 +379,7 @@ func (r remoto) StatusServico(ctx context.Context, t Sessao) (Result, error) {
 func (r remoto) ConsultarXML(ctx context.Context, t Sessao, xml string) (Result, error) {
 	return r.chamar(ctx, "ConsultarXML", t, Args{XML: xml})
 }
+
+func (r remoto) Inutilizar(ctx context.Context, t Sessao, inut InutilizacaoNFe) (Result, error) {
+	return r.chamar(ctx, "Inutilizar", t, Args{Inut: &inut})
+}

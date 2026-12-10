@@ -65,6 +65,9 @@ extern int NFE_CarregarEventoINI(LibHandle handle, const char* eArquivoOuINI);
 extern int NFE_ValidarRegrasdeNegocios(LibHandle handle, char* sResposta, int* esTamanho);
 extern int NFE_StatusServico(LibHandle handle, char* sResposta, int* esTamanho);
 extern int NFE_Assinar(LibHandle handle);
+extern int NFE_Inutilizar(LibHandle handle, const char* ACNPJ, const char* AJustificativa,
+                          int Ano, int Modelo, int Serie, int NumeroInicial, int NumeroFinal,
+                          char* sResposta, int* esTamanho);
 extern int NFE_Consultar(LibHandle handle, const char* eChaveOuNFe, unsigned char AExtrairEventos, char* sResposta, int* esTamanho);
 extern int NFE_Enviar(LibHandle handle, int ALote, unsigned char AImprimir, unsigned char ASincrono, unsigned char AZipado, char* sResposta, int* esTamanho);
 extern int NFE_EnviarEvento(LibHandle handle, int idLote, char* sResposta, int* esTamanho);

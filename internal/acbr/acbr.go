@@ -199,6 +199,21 @@ type NFeServico interface {
 	// transmissão cujo desfecho se perdeu. Pela chave só, a consulta diz a
 	// situação mas não devolve documento que se possa guardar.
 	ConsultarXML(ctx context.Context, t Sessao, xml string) (Result, error)
+	// Inutilizar pede à SEFAZ que inutilize uma faixa de numeração não usada
+	// (NFE_Inutilizar). Transmite: a falha na chamada é indeterminada.
+	Inutilizar(ctx context.Context, t Sessao, inut InutilizacaoNFe) (Result, error)
+}
+
+// InutilizacaoNFe é a faixa a inutilizar, como NFE_Inutilizar a recebe (evita
+// parâmetros posicionais do mesmo tipo, fáceis de trocar).
+type InutilizacaoNFe struct {
+	CNPJCPF       string
+	Justificativa string
+	Ano           int // com 4 dígitos; a lib usa os dois últimos
+	Modelo        int
+	Serie         int
+	NumeroInicial int
+	NumeroFinal   int
 }
 
 // SubstituicaoNFSe identifica a NFS-e antiga numa substituição (evita parâmetros

@@ -104,6 +104,12 @@ func chamarNFe(ctx context.Context, sv NFeServico, p Pedido) (Resposta, bool) {
 		return resposta(sv.StatusServico(ctx, p.Sessao)), true
 	case "ConsultarXML":
 		return resposta(sv.ConsultarXML(ctx, p.Sessao, p.Args.XML)), true
+	case "Inutilizar":
+		var inut InutilizacaoNFe
+		if p.Args.Inut != nil {
+			inut = *p.Args.Inut
+		}
+		return resposta(sv.Inutilizar(ctx, p.Sessao, inut)), true
 	}
 	return Resposta{}, false
 }

@@ -73,4 +73,7 @@ func (indisponivel) StatusServico(context.Context, Sessao) (Result, error) {
 func (indisponivel) ConsultarXML(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
+func (indisponivel) Inutilizar(context.Context, Sessao, InutilizacaoNFe) (Result, error) {
+	return Result{}, ErrUnavailable
+}
 func (indisponivel) Close() error { return nil }

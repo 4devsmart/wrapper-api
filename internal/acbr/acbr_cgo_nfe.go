@@ -189,6 +189,22 @@ func (l *nfeLib) ConsultarXML(_ context.Context, t Sessao, xml string) (Result, 
 
 // ObterPDF não existe para a NF-e: sem o XML não há DANFE. O DANFE sai de
 // RenderizarPDF, a partir do XML autorizado que o cliente guardou.
+// Inutilizar envia a inutilização da faixa. A lib monta e assina o pedido e não
+// o valida no XSD; rejeição da SEFAZ volta com código 0 e o cStat na resposta.
+func (l *nfeLib) Inutilizar(_ context.Context, t Sessao, inut InutilizacaoNFe) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
+		doc, freeDoc := cstrFree(inut.CNPJCPF)
+		defer freeDoc()
+		just, freeJust := cstrFree(inut.Justificativa)
+		defer freeJust()
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			return C.NFE_Inutilizar(h, doc, just, C.int(inut.Ano), C.int(inut.Modelo), C.int(inut.Serie),
+				C.int(inut.NumeroInicial), C.int(inut.NumeroFinal), buf, size)
+		})
+		return Result{Codigo: code, Resposta: resp}, nil
+	})
+}
+
 func (l *nfeLib) ObterPDF(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrNaoSuportado
 }

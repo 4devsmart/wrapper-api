@@ -114,6 +114,9 @@ func (e *espiao) StatusServico(_ context.Context, t Sessao) (Result, error) {
 func (e *espiao) ConsultarXML(_ context.Context, t Sessao, xml string) (Result, error) {
 	return e.reg("ConsultarXML", t, xml)
 }
+func (e *espiao) Inutilizar(_ context.Context, t Sessao, inut InutilizacaoNFe) (Result, error) {
+	return e.reg("Inutilizar", t, inut)
+}
 
 // --- o teste ----------------------------------------------------------------
 
@@ -208,6 +211,11 @@ func sentinela(t *testing.T, tipo reflect.Type, pos int) reflect.Value {
 		return reflect.ValueOf(SubstituicaoNFSe{
 			NumeroNFSe: "n-1", SerieNFSe: "s-2", CodigoCancelamento: "c-3",
 			MotivoCancelamento: "m-4", NumeroLote: "l-5", CodigoVerificacao: "v-6",
+		})
+	}
+	if tipo == reflect.TypeFor[InutilizacaoNFe]() {
+		return reflect.ValueOf(InutilizacaoNFe{
+			CNPJCPF: "d-1", Justificativa: "j-2", Ano: 2026, Modelo: 55, Serie: 3, NumeroInicial: 4, NumeroFinal: 5,
 		})
 	}
 	switch tipo.Kind() {
