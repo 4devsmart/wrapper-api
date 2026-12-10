@@ -125,18 +125,17 @@ func AmbienteDoXML(xml string) string {
 // recusa e diz que se contradizem. tpAmb 0 é a ausência do campo. campoTpAmb é
 // o caminho dele no payload, para a mensagem dizer ONDE está a contradição;
 // vazio significa que aquele documento não tem tpAmb no contrato.
-func AmbienteDoPedido(w http.ResponseWriter, ambiente *string, tpAmb int, campoTpAmb string) bool {
-	amb, ok := AmbienteValido(w, *ambiente)
-	if !ok {
-		return false
+func AmbienteDoPedido(ambiente *string, tpAmb int, campoTpAmb string) error {
+	amb, err := AmbienteValido(*ambiente)
+	if err != nil {
+		return err
 	}
 	*ambiente = amb
 	if campoTpAmb != "" && (tpAmb == 1 || tpAmb == 2) && TpAmb(amb) != strconv.Itoa(tpAmb) {
-		httpx.ErroJSON(w, http.StatusBadRequest, "ambiente_divergente",
+		return httpx.NovoErro(http.StatusBadRequest, "ambiente_divergente",
 			campoTpAmb+" contradiz o campo ambiente: informe um dos dois")
-		return false
 	}
-	return true
+	return nil
 }
 
 // AmbienteOrdinal traduz o ambiente para o valor que a ACBrLib espera na
@@ -160,21 +159,20 @@ func TpAmb(ambiente string) string {
 	return "2"
 }
 
-// AmbienteValido normaliza o ambiente do pedido, respondendo 400 quando o valor
+// AmbienteValido normaliza o ambiente do pedido, recusando com 400 o valor que
 // não é reconhecido. Devolve o canônico, que é o que deve seguir para a sessão
 // E para o INI.
 //
 // Recusar em vez de assumir homologação é deliberado: um "prod" digitado errado
 // que virasse homologação em silêncio produziria um documento sem valor fiscal
 // com resposta 200.
-func AmbienteValido(w http.ResponseWriter, ambiente string) (string, bool) {
+func AmbienteValido(ambiente string) (string, error) {
 	a, ok := NormalizarAmbiente(ambiente)
 	if !ok {
-		httpx.ErroJSON(w, http.StatusBadRequest, "ambiente_invalido",
+		return "", httpx.NovoErro(http.StatusBadRequest, "ambiente_invalido",
 			`ambiente deve ser "`+AmbienteHomologacao+`" ou "`+AmbienteProducao+`"; omitir assume homologação`)
-		return "", false
 	}
-	return a, true
+	return a, nil
 }
 
 // Sessao monta a configuração da sessão nativa. secao é a seção de config do
@@ -202,34 +200,34 @@ func SoDigitos(s string) string {
 	return b.String()
 }
 
-// ResponderErroDaLib traduz uma falha do binding em resposta HTTP. A distinção
+// ErroDaLib traduz uma falha do binding no erro de resposta. A distinção
 // entre os casos não é cosmética. Ela diz ao cliente se pode repetir:
 //
 //   - indisponível: a chamada NÃO saiu; repetir é seguro (503);
 //   - não suportado: a lib está viva, a operação não existe para este documento (422);
 //   - indeterminado: o pedido PODE ter chegado à SEFAZ; repetir pode duplicar (502);
 //   - o resto: a lib falhou de forma conhecida (502).
-func ResponderErroDaLib(w http.ResponseWriter, doc string, res acbr.Result, err error) {
+func ErroDaLib(doc string, res acbr.Result, err error) *httpx.Erro {
 	detalhes := detalhesDaLib(res)
 	codigo := CodigoDoErroDaLib(err)
 	switch codigo {
 	case "lib_indisponivel":
-		httpx.ErroDetalhado(w, http.StatusServiceUnavailable, codigo,
+		return httpx.ErroComDetalhes(http.StatusServiceUnavailable, codigo,
 			"o motor fiscal de "+doc+" não está disponível; a chamada não foi enviada", detalhes)
 	case "operacao_nao_suportada":
-		httpx.ErroDetalhado(w, http.StatusUnprocessableEntity, codigo,
+		return httpx.ErroComDetalhes(http.StatusUnprocessableEntity, codigo,
 			"esta operação não existe para "+doc, detalhes)
 	case "desfecho_indeterminado":
-		httpx.ErroDetalhado(w, http.StatusBadGateway, codigo,
+		return httpx.ErroComDetalhes(http.StatusBadGateway, codigo,
 			"a operação pode ter sido transmitida e a resposta se perdeu: NÃO repita: consulte pela chave para saber o desfecho",
 			detalhes)
 	default:
-		httpx.ErroDetalhado(w, http.StatusBadGateway, codigo,
+		return httpx.ErroComDetalhes(http.StatusBadGateway, codigo,
 			"o motor fiscal de "+doc+" falhou: "+err.Error(), detalhes)
 	}
 }
 
-// CodigoDoErroDaLib é o código que ResponderErroDaLib devolve para o erro.
+// CodigoDoErroDaLib é o código que ErroDaLib dá ao erro.
 func CodigoDoErroDaLib(err error) string {
 	switch {
 	case errors.Is(err, acbr.ErrUnavailable):
@@ -313,19 +311,17 @@ func validarRegras(svc acbr.Servico, t acbr.Sessao, ini string) (Validacao, acbr
 
 // --- entrada e saída --------------------------------------------------------
 
-// XMLdeBase64 decodifica o campo xml_b64 de um pedido. Devolve false (e já
-// respondeu) quando o cliente errou.
-func XMLdeBase64(w http.ResponseWriter, campo, b64 string) (string, bool) {
+// XMLdeBase64 decodifica o campo xml_b64 de um pedido. O erro (400) nomeia o
+// campo que o cliente errou.
+func XMLdeBase64(campo, b64 string) (string, error) {
 	bruto, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
 	if err != nil {
-		httpx.ErroJSON(w, http.StatusBadRequest, "xml_invalido", campo+" não é base64 válido")
-		return "", false
+		return "", httpx.NovoErro(http.StatusBadRequest, "xml_invalido", campo+" não é base64 válido")
 	}
 	if len(strings.TrimSpace(string(bruto))) == 0 {
-		httpx.ErroJSON(w, http.StatusBadRequest, "xml_invalido", campo+" está vazio")
-		return "", false
+		return "", httpx.NovoErro(http.StatusBadRequest, "xml_invalido", campo+" está vazio")
 	}
-	return string(bruto), true
+	return string(bruto), nil
 }
 
 // Base64 codifica um texto para devolver ao cliente.

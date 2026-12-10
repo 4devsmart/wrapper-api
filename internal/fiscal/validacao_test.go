@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/4devsmart/wrapper-api/internal/acbr"
+	"github.com/4devsmart/wrapper-api/internal/platform/httpx"
 )
 
 // svcFake implementa só os dois métodos que a geração usa. O embed satisfaz o
@@ -90,10 +91,10 @@ func TestMontar_RejeicaoDeRegraDeNegocio(t *testing.T) {
 	}
 }
 
-// TestResponderErroDaLib_StatusPorSentinela pina o mapeamento que o conserto
+// TestErroDaLib_StatusPorSentinela pina o mapeamento que o conserto
 // acima passou a exercitar de verdade. A diferença entre 503 e 502 é a diferença
 // entre "pode repetir" e "consulte antes de repetir".
-func TestResponderErroDaLib_StatusPorSentinela(t *testing.T) {
+func TestErroDaLib_StatusPorSentinela(t *testing.T) {
 	casos := map[string]struct {
 		err   error
 		quero int
@@ -106,7 +107,7 @@ func TestResponderErroDaLib_StatusPorSentinela(t *testing.T) {
 	for nome, c := range casos {
 		t.Run(nome, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			ResponderErroDaLib(w, "NFS-e", acbr.Result{}, c.err)
+			httpx.ResponderErro(w, ErroDaLib("NFS-e", acbr.Result{}, c.err))
 			if w.Code != c.quero {
 				t.Errorf("status %d, esperava %d", w.Code, c.quero)
 			}

@@ -80,7 +80,8 @@ type RespostaXML struct {
 
 func (m *Modulo) handleXML(w http.ResponseWriter, r *http.Request) {
 	var p DPSPedido
-	if !httpx.LerJSON(w, r, &p) {
+	if err := httpx.LerJSON(r, &p); err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 	cnpj := fiscal.SoDigitos(fiscal.Primeiro(p.InfDPS.Prest.CNPJ, p.InfDPS.Prest.CPF))
@@ -89,11 +90,13 @@ func (m *Modulo) handleXML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmun := MunicipioDoPedido(p)
-	rota, ok := m.rota(w, cmun)
-	if !ok {
+	rota, err := m.rota(w, cmun)
+	if err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
-	if !fiscal.AmbienteDoPedido(w, &p.Ambiente, 0, "") {
+	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 	if msg := ValidarDPSDoMunicipio(cmun, p); msg != "" {
@@ -198,23 +201,27 @@ type RespostaTransmissao struct {
 
 func (m *Modulo) handleTransmissao(w http.ResponseWriter, r *http.Request) {
 	var p PedidoTransmissao
-	if !httpx.LerJSON(w, r, &p) {
+	if err := httpx.LerJSON(r, &p); err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
-	xml, ok := fiscal.XMLdeBase64(w, "xml_b64", p.XMLBase64)
-	if !ok {
+	xml, err := fiscal.XMLdeBase64("xml_b64", p.XMLBase64)
+	if err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 	if err := p.Certificado.Validar(); err != nil {
 		httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", err.Error())
 		return
 	}
-	rota, ok := m.rota(w, p.Municipio)
-	if !ok {
+	rota, err := m.rota(w, p.Municipio)
+	if err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 
-	if !fiscal.AmbienteDoPedido(w, &p.Ambiente, 0, "") {
+	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 	ambiente := fiscal.Primeiro(fiscal.AmbienteDoXML(xml), p.Ambiente)
@@ -340,18 +347,21 @@ func (m *Modulo) handleEvento(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var p PedidoEvento
-	if !httpx.LerJSON(w, r, &p) {
+	if err := httpx.LerJSON(r, &p); err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 	if err := p.Certificado.Validar(); err != nil {
 		httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", err.Error())
 		return
 	}
-	rota, ok := m.rota(w, p.Municipio)
-	if !ok {
+	rota, err := m.rota(w, p.Municipio)
+	if err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
-	if !fiscal.AmbienteDoPedido(w, &p.Ambiente, 0, "") {
+	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 	rota = rota.DoEvento(tipo, p)
@@ -683,7 +693,8 @@ func (m *Modulo) handleDistribuicao(w http.ResponseWriter, r *http.Request) {
 	if !m.lerPedidoConsulta(w, r, &p) {
 		return
 	}
-	if !fiscal.AmbienteDoPedido(w, &p.Ambiente, 0, "") {
+	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 	rota, ok := RotaDoMunicipio(p.Municipio)
@@ -771,11 +782,13 @@ func (m *Modulo) lerConsulta(w http.ResponseWriter, r *http.Request) (PedidoCons
 	if !m.lerPedidoConsulta(w, r, &p) {
 		return p, acbr.Sessao{}, false
 	}
-	rota, ok := m.rota(w, p.Municipio)
-	if !ok {
+	rota, err := m.rota(w, p.Municipio)
+	if err != nil {
+		httpx.ResponderErro(w, err)
 		return p, acbr.Sessao{}, false
 	}
-	if !fiscal.AmbienteDoPedido(w, &p.Ambiente, 0, "") {
+	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
+		httpx.ResponderErro(w, err)
 		return p, acbr.Sessao{}, false
 	}
 	rota = rota.DaNota(p.Chave)
@@ -789,7 +802,8 @@ func (m *Modulo) lerConsulta(w http.ResponseWriter, r *http.Request) (PedidoCons
 // lerPedidoConsulta é o que toda consulta exige antes de saber com quem fala:
 // JSON válido e certificado.
 func (m *Modulo) lerPedidoConsulta(w http.ResponseWriter, r *http.Request, p *PedidoConsulta) bool {
-	if !httpx.LerJSON(w, r, p) {
+	if err := httpx.LerJSON(r, p); err != nil {
+		httpx.ResponderErro(w, err)
 		return false
 	}
 	if err := p.Certificado.Validar(); err != nil {
@@ -835,9 +849,11 @@ type PedidoPDF struct {
 	Credenciais Credenciais        `json:"credenciais,omitzero"`
 }
 
+//nolint:funlen // REFACTOR(item 5): o caminho por XML e o por chave viram funções do serviço.
 func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 	var p PedidoPDF
-	if !httpx.LerJSON(w, r, &p) {
+	if err := httpx.LerJSON(r, &p); err != nil {
+		httpx.ResponderErro(w, err)
 		return
 	}
 
@@ -849,8 +865,9 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 	var cmun string
 	switch {
 	case strings.TrimSpace(p.XMLBase64) != "":
-		xml, ok := fiscal.XMLdeBase64(w, "xml_b64", p.XMLBase64)
-		if !ok {
+		xml, errXML := fiscal.XMLdeBase64("xml_b64", p.XMLBase64)
+		if errXML != nil {
+			httpx.ResponderErro(w, errXML)
 			return
 		}
 		// O provedor precisa estar selecionado ANTES do CarregarXML: quem LÊ o
@@ -859,8 +876,9 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 		// selecionado"). O município vem do pedido; na falta dele, do próprio
 		// XML, que já o carrega.
 		cmun = fiscal.Primeiro(fiscal.SoDigitos(p.Municipio), MunicipioDoXML(xml))
-		rota, ok := m.rota(w, cmun)
-		if !ok {
+		rota, errRota := m.rota(w, cmun)
+		if errRota != nil {
+			httpx.ResponderErro(w, errRota)
 			return
 		}
 		rota = rota.DaNota(ChaveDoXML(xml))
@@ -876,11 +894,13 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 			httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", errCert.Error())
 			return
 		}
-		rota, ok := m.rota(w, p.Municipio)
-		if !ok {
+		rota, errRota := m.rota(w, p.Municipio)
+		if errRota != nil {
+			httpx.ResponderErro(w, errRota)
 			return
 		}
-		if !fiscal.AmbienteDoPedido(w, &p.Ambiente, 0, "") {
+		if errAmb := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); errAmb != nil {
+			httpx.ResponderErro(w, errAmb)
 			return
 		}
 		rota = rota.DaNota(p.Chave)
@@ -1030,5 +1050,5 @@ func (m *Modulo) capacidades(t acbr.Sessao) (Capacidades, bool) {
 
 func (m *Modulo) responderErro(w http.ResponseWriter, res acbr.Result, err error) {
 	registrarDesfecho(w, fiscal.CodigoDoErroDaLib(err), nil)
-	fiscal.ResponderErroDaLib(w, "NFS-e", res, err)
+	httpx.ResponderErro(w, fiscal.ErroDaLib("NFS-e", res, err))
 }

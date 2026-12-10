@@ -44,7 +44,7 @@ func TestNormalizarAmbiente_RecusaOQueNaoReconhece(t *testing.T) {
 
 func TestAmbienteValido_RespondeErroDoCliente(t *testing.T) {
 	w := httptest.NewRecorder()
-	if _, ok := AmbienteValido(w, "prod"); ok {
+	if _, err := AmbienteValido("prod"); responder(w, err) {
 		t.Fatal(`"prod" não pode passar`)
 	}
 	if w.Code != http.StatusBadRequest {
@@ -54,8 +54,8 @@ func TestAmbienteValido_RespondeErroDoCliente(t *testing.T) {
 		t.Errorf("o código do erro precisa ser acionável: %s", w.Body.String())
 	}
 
-	w = httptest.NewRecorder()
-	amb, ok := AmbienteValido(w, "  PRODUCAO ")
+	amb, err := AmbienteValido("  PRODUCAO ")
+	ok := err == nil
 	if !ok || amb != AmbienteProducao {
 		t.Errorf("esperava %q normalizado, veio %q (ok=%v)", AmbienteProducao, amb, ok)
 	}
@@ -117,7 +117,7 @@ func TestAmbienteDoPedido(t *testing.T) {
 		t.Run(c.nome, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			amb := c.ambiente
-			ok := AmbienteDoPedido(w, &amb, c.tpAmb, c.campo)
+			ok := responder(w, AmbienteDoPedido(&amb, c.tpAmb, c.campo))
 			if c.quero == 0 {
 				if !ok {
 					t.Fatalf("recusado: %s", w.Body)
@@ -142,7 +142,7 @@ func TestAmbienteDoPedido(t *testing.T) {
 func TestAmbienteDoPedido_MensagemNomeiaOCampo(t *testing.T) {
 	w := httptest.NewRecorder()
 	amb := "producao"
-	AmbienteDoPedido(w, &amb, 2, "infDPS.tpAmb")
+	responder(w, AmbienteDoPedido(&amb, 2, "infDPS.tpAmb"))
 	if !strings.Contains(w.Body.String(), "infDPS.tpAmb") {
 		t.Errorf("a mensagem não nomeia o campo: %s", w.Body)
 	}

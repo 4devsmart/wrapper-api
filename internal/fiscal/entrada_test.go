@@ -10,7 +10,16 @@ import (
 	"testing"
 
 	"github.com/4devsmart/wrapper-api/internal/acbr"
+	"github.com/4devsmart/wrapper-api/internal/platform/httpx"
 )
+
+// responder escreve err como a borda HTTP escreveria, e diz se não houve erro.
+func responder(w http.ResponseWriter, err error) bool {
+	if err != nil {
+		httpx.ResponderErro(w, err)
+	}
+	return err == nil
+}
 
 // --- XML que entra e sai em base64 ------------------------------------------
 
@@ -18,7 +27,8 @@ func TestXMLdeBase64(t *testing.T) {
 	xml := `<DPS><infDPS Id="DPS35"/></DPS>`
 
 	w := httptest.NewRecorder()
-	got, ok := XMLdeBase64(w, "xml_b64", "  "+Base64(xml)+"  ")
+	got, err := XMLdeBase64("xml_b64", "  "+Base64(xml)+"  ")
+	ok := responder(w, err)
 	if !ok {
 		t.Fatalf("base64 válido recusado: %s", w.Body)
 	}
@@ -36,7 +46,7 @@ func TestXMLdeBase64_ErrosNomeiamOCampo(t *testing.T) {
 	for nome, entrada := range casos {
 		t.Run(nome, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			if _, ok := XMLdeBase64(w, "xml_proc_b64", entrada); ok {
+			if _, err := XMLdeBase64("xml_proc_b64", entrada); responder(w, err) {
 				t.Fatal("passou")
 			}
 			if w.Code != http.StatusBadRequest {
@@ -202,13 +212,13 @@ func TestLinhas_DescartaVaziasENormalizaCRLF(t *testing.T) {
 // codigo:0 e resposta vazia é ruído no envelope de erro.
 func TestDetalhesDaLib_OmiteQuandoNaoHaNada(t *testing.T) {
 	w := httptest.NewRecorder()
-	ResponderErroDaLib(w, "NFS-e", acbr.Result{}, errors.New("falhou"))
+	httpx.ResponderErro(w, ErroDaLib("NFS-e", acbr.Result{}, errors.New("falhou")))
 	if strings.Contains(w.Body.String(), "detalhes") {
 		t.Errorf("resultado vazio não deveria produzir detalhes: %s", w.Body)
 	}
 
 	w = httptest.NewRecorder()
-	ResponderErroDaLib(w, "NFS-e", acbr.Result{Codigo: -10, Resposta: "NFSE_CarregarINI falhou"}, errors.New("falhou"))
+	httpx.ResponderErro(w, ErroDaLib("NFS-e", acbr.Result{Codigo: -10, Resposta: "NFSE_CarregarINI falhou"}, errors.New("falhou")))
 	for _, quero := range []string{"detalhes", "-10", "NFSE_CarregarINI"} {
 		if !strings.Contains(w.Body.String(), quero) {
 			t.Errorf("a resposta da lib precisa chegar ao cliente (%q): %s", quero, w.Body)

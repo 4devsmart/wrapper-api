@@ -125,26 +125,25 @@ func (r Rota) RotasDaConsultaDPS() []Rota {
 	return []Rota{r}
 }
 
-// rota resolve o município ou responde o erro. Recusar aqui é melhor do que
-// mandar um XML que a prefeitura rejeitaria com mensagem obscura.
-func (m *Modulo) rota(w http.ResponseWriter, cmun string) (Rota, bool) {
+// rota resolve o município ou devolve o erro de resposta. Recusar aqui é melhor
+// do que mandar um XML que a prefeitura rejeitaria com mensagem obscura. O w só
+// serve ao registro da operação.
+func (m *Modulo) rota(w http.ResponseWriter, cmun string) (Rota, error) {
 	c := fiscal.SoDigitos(cmun)
 	if c == "" {
 		registrarDesfecho(w, "campo_obrigatorio", nil)
-		httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio",
+		return Rota{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"município (código IBGE) é obrigatório: é ele que decide o provedor de NFS-e")
-		return Rota{}, false
 	}
 	r, ok := RotaDoMunicipio(c)
 	if !ok {
 		registrarDesfecho(w, "provedor_nao_suportado", nil)
-		httpx.ErroDetalhado(w, http.StatusUnprocessableEntity, "provedor_nao_suportado",
+		return Rota{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "provedor_nao_suportado",
 			"o município "+c+" não tem provedor de NFS-e conhecido nesta versão da tabela",
 			map[string]any{"municipio": c})
-		return Rota{}, false
 	}
 	registrarRota(w, r, "")
-	return r, true
+	return r, nil
 }
 
 // SessaoNacional é o município que abre a sessão quando a operação tem de sair

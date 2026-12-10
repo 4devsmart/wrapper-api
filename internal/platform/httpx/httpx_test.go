@@ -2,6 +2,8 @@ package httpx
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,7 +23,11 @@ func lerCorpo(t *testing.T, corpo string, limite int64) (*httptest.ResponseRecor
 		r.Body = http.MaxBytesReader(w, r.Body, limite)
 	}
 	var p pedido
-	return w, p, LerJSON(w, r, &p)
+	err := LerJSON(r, &p)
+	if err != nil {
+		ResponderErro(w, err)
+	}
+	return w, p, err == nil
 }
 
 func envelope(t *testing.T, w *httptest.ResponseRecorder) Erro {
@@ -39,7 +45,7 @@ func TestLerJSON_CorpoValido(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"chave":"abc","numero":7}`))
 	var p pedido
-	if !LerJSON(w, r, &p) {
+	if err := LerJSON(r, &p); err != nil {
 		t.Fatalf("corpo válido recusado: %s", w.Body)
 	}
 	if p.Chave != "abc" || p.Numero != 7 {
@@ -168,14 +174,14 @@ func TestEnvelopeDeErro(t *testing.T) {
 func TestErroDetalhado_LevaOCorpoAuxiliar(t *testing.T) {
 	w := httptest.NewRecorder()
 	ErroDetalhado(w, http.StatusBadGateway, "falha_na_lib", "a lib falhou",
-		map[string]any{"codigo": -10, "resposta": "CTE_CarregarINI falhou"})
+		map[string]any{"codigo": -10, "resposta": "NFSE_CarregarINI falhou"})
 
 	e := envelope(t, w)
 	d, ok := e.Detalhes.(map[string]any)
 	if !ok {
 		t.Fatalf("detalhes não chegou: %s", w.Body)
 	}
-	if d["resposta"] != "CTE_CarregarINI falhou" {
+	if d["resposta"] != "NFSE_CarregarINI falhou" {
 		t.Errorf("detalhes = %v", d)
 	}
 }
@@ -192,5 +198,37 @@ func TestJSON_EscreveStatusEContentType(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), `"status":"ok"`) {
 		t.Errorf("corpo = %s", w.Body)
+	}
+}
+
+// O Status do *Erro vira o código HTTP e fica fora do corpo: o envelope é o
+// mesmo de ErroJSON.
+func TestResponderErro_UsaOStatusDoErro(t *testing.T) {
+	w := httptest.NewRecorder()
+	ResponderErro(w, fmt.Errorf("embrulhado: %w",
+		ErroComDetalhes(http.StatusUnprocessableEntity, "xml_nao_montado", "sem XML", map[string]any{"a": 1})))
+
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("status %d, esperava 422", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "Status") || strings.Contains(w.Body.String(), "422") {
+		t.Errorf("o status vazou para o corpo: %s", w.Body)
+	}
+	if e := envelope(t, w); e.Codigo != "xml_nao_montado" || e.Detalhes == nil {
+		t.Errorf("envelope = %+v", e)
+	}
+}
+
+// Um erro que não foi pensado para o cliente não pode chegar a ele: a mensagem
+// interna pode citar caminho, CNPJ ou o que for.
+func TestResponderErro_ErroComumViraErroInterno(t *testing.T) {
+	w := httptest.NewRecorder()
+	ResponderErro(w, errors.New("abrindo /tmp/sessao-12345678000199: permissão negada"))
+
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("status %d, esperava 500", w.Code)
+	}
+	if e := envelope(t, w); e.Codigo != "erro_interno" || strings.Contains(e.Mensagem, "12345678000199") {
+		t.Errorf("envelope = %+v", e)
 	}
 }
