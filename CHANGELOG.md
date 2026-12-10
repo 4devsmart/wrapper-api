@@ -2,6 +2,12 @@
 
 Escrito por `make release`. Nao edite a mao.
 
+## 2.0.1 — 2026-12-10
+
+### Correcoes
+
+- **go**: toolchain 1.27.4 contra a GO-2026-6859 do net/http (60716f7)
+
 ## 2.0.0 — 2026-12-10
 
 ### Mudancas incompativeis
