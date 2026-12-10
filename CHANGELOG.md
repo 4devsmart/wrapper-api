@@ -2,6 +2,30 @@
 
 Escrito por `make release`. Nao edite a mao.
 
+## 2.1.0 — 2026-12-10
+
+### Funcionalidades
+
+- **nfe**: cancelamento da NF-e autorizada (1cd7ef3)
+- **nfe**: carta de correção (CC-e) da NF-e autorizada (4b31a91)
+- **acbr**: inutilização da NF-e no binding (7744a37)
+- **nfe**: inutilização de numeração e DANFE (a945c87)
+- **acbr**: distribuição DF-e da NF-e no binding (6227e76)
+- **nfe**: manifestação do destinatário e distribuição DF-e (87ed2e5)
+
+### Correcoes
+
+- **nfse**: dhEmi leva a hora da emissão, no fuso do prestador (ea56f7e)
+- **acbr**: schemas da NF-e com o envelope de eventos que compila (1c00fd4)
+- **fiscal**: XML do cliente com DOCTYPE ou ENTITY é recusado (f88173a)
+- **nfe**: desfechos e validações apontados na revisão das fases 2 a 4 (9517285)
+- **fiscal**: texto da lib devolvido ao cliente sem caminhos do container (b556566)
+- **inifmt**: o "agora" das datas vazias recua dois minutos, até a meia-noite (5d206db)
+
+### Documentacao
+
+- **acbr**: comentário do ObterPDF da NF-e volta para cima dele (9eff16b)
+
 ## 2.0.1 — 2026-12-10
 
 ### Correcoes
