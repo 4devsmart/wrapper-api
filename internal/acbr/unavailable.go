@@ -2,9 +2,7 @@ package acbr
 
 // indisponivel é uma implementação de NFSeServico (e, portanto, de Servico) que
 // reporta a lib nativa indisponível. Usada pelos stubs (build sem -tags acbrlib).
-type indisponivel struct {
-	nome string // rótulo do serviço (nfse): informativo
-}
+type indisponivel struct{}
 
 // indisponivel satisfaz a interface de serviço (é o stub sem -tags acbrlib,
 // compilado no CI). No build cgo, a conformidade do tipo real é garantida pela

@@ -190,8 +190,8 @@ func TestRemoto_QuedaDuranteChamadaAvisaRiscoDeDuplicidade(t *testing.T) {
 	if errors.Is(err, ErrUnavailable) {
 		t.Error("queda no meio da chamada não pode ser ErrUnavailable")
 	}
-	// A sentinela é o que o handler usa para responder 504 resultado_indeterminado
-	//: texto solto não é acionável por quem consome a API.
+	// A sentinela é o que o handler usa para responder 504
+	// resultado_indeterminado: texto solto não é acionável por quem consome a API.
 	if !errors.Is(err, ErrIndeterminado) {
 		t.Errorf("queda em voo deveria ser ErrIndeterminado, veio: %v", err)
 	}

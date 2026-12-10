@@ -38,6 +38,8 @@ func nbs(s string) string {
 //
 // Seções/chaves seguem o modelo oficial do ACBr
 // (acbr.sourceforge.io/ACBrLib/ModeloNFSeINI-PadraoNacional.html).
+//
+//nolint:funlen // REFACTOR(item 9): quebrar por grupo do INI.
 func ToINI(p DPSPedido) string {
 	inf := p.InfDPS
 	var b iniBuilder
@@ -229,6 +231,8 @@ func (b *iniBuilder) gruposDoDocumento(inf InfDPS) {
 
 // gruposDoServico emite as seções de layout municipal que pendem do serviço:
 // deduções, quebra de impostos, locação de postes e exploração de rodovia.
+//
+//nolint:funlen // REFACTOR(item 9): quebrar por subgrupo do serviço.
 func (b *iniBuilder) gruposDoServico(s Servico) {
 	for i, d := range s.Deducoes {
 		b.Secao("Deducoes" + inifmt.Seq3(i+1))
@@ -678,6 +682,8 @@ func (b *iniBuilder) tributacao(v Valores) {
 
 // ibscbs emite o grupo da Reforma Tributária: [IBSCBSDPS] + [gIBSCBS] +
 // [gTribRegular] + [gDif]. Ver LerINIIBSCBS do ACBrNFSeX.
+//
+//nolint:funlen,gocyclo,nestif // REFACTOR(item 9): um método por seção do IBS/CBS.
 func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 	if g == nil {
 		return

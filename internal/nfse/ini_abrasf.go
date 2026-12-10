@@ -30,6 +30,8 @@ import (
 // Mapeamento dos campos do contrato único: serv.itemListaServico (LC116) com
 // fallback para serv.cServ; serv.cTribMun → CodigoTributacaoMunicipio;
 // valores.pAliq → Aliquota; opSimpNac (PN) → OptanteSN (ver optanteSN).
+//
+//nolint:funlen // REFACTOR(item 9): quebrar por grupo do INI.
 func ToINIAbrasf(p DPSPedido) string {
 	inf := p.InfDPS
 	var b iniBuilder

@@ -186,8 +186,7 @@ func sentinelas(t *testing.T, tipo reflect.Type, sessao Sessao) ([]reflect.Value
 
 func sentinela(t *testing.T, tipo reflect.Type, pos int) reflect.Value {
 	t.Helper()
-	switch tipo {
-	case reflect.TypeFor[SubstituicaoNFSe]():
+	if tipo == reflect.TypeFor[SubstituicaoNFSe]() {
 		return reflect.ValueOf(SubstituicaoNFSe{
 			NumeroNFSe: "n-1", SerieNFSe: "s-2", CodigoCancelamento: "c-3",
 			MotivoCancelamento: "m-4", NumeroLote: "l-5", CodigoVerificacao: "v-6",
@@ -200,6 +199,7 @@ func sentinela(t *testing.T, tipo reflect.Type, pos int) reflect.Value {
 		return reflect.ValueOf(8100000 + pos)
 	case reflect.Bool:
 		return reflect.ValueOf(true)
+	default:
 	}
 	t.Fatalf("sentinela não sabe montar %s: acrescente o caso", tipo)
 	return reflect.Value{}

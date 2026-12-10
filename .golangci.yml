@@ -1,5 +1,6 @@
-# Config do golangci-lint (v2). Conjunto sóbrio: o set "standard" (errcheck,
-# govet, ineffassign, staticcheck, unused). O gate de gofmt já vive no CI à parte.
+# Config do golangci-lint (v2). Parte do set "standard" (errcheck, govet,
+# ineffassign, staticcheck, unused) e acrescenta o que a skill golang-lint
+# recomenda e faz sentido aqui. O gate de gofmt já vive no CI à parte.
 version: "2"
 
 run:
@@ -17,6 +18,41 @@ linters:
     - nilerr
     # O cliente RPC abre um corpo por chamada.
     - bodyclose
+    # Estilo e clareza. Ficam de fora wsl, paralleltest e misspell: em código e
+    # comentários em português só produzem ruído.
+    - gocritic
+    - revive
+    - modernize
+    - intrange
+    - perfsprint
+    - unconvert
+    - usestdlibvars
+    - predeclared
+    - errname
+    - nolintlint
+    # Tamanho e complexidade: função grande é o que mais encarece mudar o INI.
+    - gocyclo
+    - nestif
+    - funlen
+    # Correção.
+    - exhaustive
+    - forcetypeassert
+    - copyloopvar
+    - durationcheck
+    - noctx
+    - gosec
+  settings:
+    gocyclo:
+      min-complexity: 15
+    funlen:
+      lines: 100
+      statements: 50
+    exhaustive:
+      # Um default explícito já é a decisão sobre os casos que faltam.
+      default-signifies-exhaustive: true
+    nolintlint:
+      require-explanation: true
+      require-specific: true
   exclusions:
     # Cache local do fonte ACBr (não versionado), não é nosso código.
     paths:
@@ -34,3 +70,21 @@ linters:
       # QF1001 (De Morgan) e afins: sugestões de reescrita de estilo, não bugs.
       - linters: [staticcheck]
         text: 'QF1001'
+      # Teste pode afirmar tipo, montar requisição sem contexto, ler fixture por
+      # caminho variável e ser longo: o que vale lá é a clareza do caso.
+      - path: _test\.go
+        linters: [forcetypeassert, noctx, gosec, funlen, gocyclo, nestif]
+      # O nome dos tipos dos módulos vira o nome do schema na spec pública
+      # (NfseNFSeSubstituidaRef): trocar por causa da gagueira quebra o contrato.
+      - linters: [revive]
+        text: 'that stutters'
+      # Ferramentas de build e de teste leem os caminhos que quem as chama passa:
+      # não há entrada de usuário chegando ali.
+      # O cgo reescreve C.f(&x) em checagens com expressões repetidas, e o
+      # gocritic as vê na posição da chamada original.
+      - path: internal/acbr/acbr_cgo
+        linters: [gocritic]
+        text: dupSubExpr
+      - path: (cmd/gerar-openapi|internal/platform/espelho|internal/platform/lockstep)/
+        linters: [gosec]
+        text: 'G304|G306|G703'

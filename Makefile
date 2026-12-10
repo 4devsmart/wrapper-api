@@ -98,6 +98,18 @@ yaml-valida:
 vet:
 	CGO_ENABLED=0 go vet $(PKGS)
 
+## lint: golangci-lint como o CI roda (sem cgo; o binding real fica de fora)
+lint:
+	CGO_ENABLED=0 golangci-lint run ./...
+
+## lint-cgo: golangci-lint com -tags acbrlib, que o CI não vê (exige as .so em ACBRLIBS)
+lint-cgo:
+	@test -f "$(ACBRLIBS)/libacbrnfse64.so" || { \
+	  echo "faltam as .so em $(ACBRLIBS): rode 'make acbr-libs-baixar'"; exit 1; }
+	CGO_ENABLED=1 \
+	CGO_LDFLAGS="-L$(abspath $(ACBRLIBS)) -Wl,-rpath,$(abspath $(ACBRLIBS))" \
+	golangci-lint run --build-tags acbrlib,integracao ./...
+
 ## fmt: gofmt em tudo
 fmt:
 	gofmt -w .
@@ -260,7 +272,7 @@ help:
 	   grep -hE '^[a-z-]+:.* ## ' $(MAKEFILE_LIST) | sed -E 's/^([a-z-]+):.* ## /## \1: /'; \
 	 } | sed 's/^## /  /' | sort
 
-.PHONY: ci acbr-libs-publicadas acbr-analise build build-cgo run test test-integracao-nfse test-cgo openapi openapi-check openapi-valida yaml-valida vet fmt fmt-check tidy limpar help \
+.PHONY: ci lint lint-cgo acbr-libs-publicadas acbr-analise build build-cgo run test test-integracao-nfse test-cgo openapi openapi-check openapi-valida yaml-valida vet fmt fmt-check tidy limpar help \
 	acbr-fonte acbr-compilar acbr-extrair \
 	acbr-libs-baixar acbr-libs-publicar acbr-libs-conferir imagem-libs-conferir docker-build up down
 

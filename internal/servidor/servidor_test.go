@@ -25,7 +25,7 @@ func (m *moduloFake) Capacidades() []string { return m.caps }
 func (m *moduloFake) Registrar(r modulo.Router) {
 	for _, padrao := range m.rotas {
 		p := padrao
-		r.HandleFunc(p, func(w http.ResponseWriter, req *http.Request) {
+		r.HandleFunc(p, func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(m.nome + ":" + p))
 		})
 	}

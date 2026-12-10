@@ -13,6 +13,7 @@
 // e continua não sendo feita, porque ninguém mediu que o custo importa.
 //
 // Build: CGO_ENABLED=1 go build -tags acbrlib ./...
+
 package acbr
 
 /*
@@ -25,6 +26,7 @@ import "C"
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -49,8 +51,8 @@ const bufferLen = 256
 // cryOpenSSL=1, httpOpenSSL=3, xsLibXml2=4.
 const (
 	sslCryptOpenSSL = "1"
-	sslHttpOpenSSL  = "3"
-	sslXmlLibXml2   = "4"
+	sslHTTPOpenSSL  = "3"
+	sslXMLLibXML2   = "4"
 )
 
 type cgoLib struct {
@@ -130,7 +132,7 @@ func (l *cgoLib) RenderizarPDF(t Sessao, xml string) (Result, error) {
 		}
 		pdf := salvarPDF(h)
 		if len(pdf) == 0 {
-			return Result{}, fmt.Errorf("NFSE_SalvarPDF não devolveu PDF")
+			return Result{}, errors.New("NFSE_SalvarPDF não devolveu PDF")
 		}
 		return Result{PDF: pdf}, nil
 	})
@@ -512,8 +514,8 @@ func (l *cgoLib) withSession(t Sessao, fn func(h C.LibHandle) (Result, error)) (
 func applyConfig(h C.LibHandle, t Sessao, savePath, schemasPath string) error {
 	kvs := []ConfigKV{
 		{"DFe", "SSLCryptLib", sslCryptOpenSSL},
-		{"DFe", "SSLHttpLib", sslHttpOpenSSL},
-		{"DFe", "SSLXmlSignLib", sslXmlLibXml2},
+		{"DFe", "SSLHttpLib", sslHTTPOpenSSL},
+		{"DFe", "SSLXmlSignLib", sslXMLLibXML2},
 		// Fuso do documento pela UF do emitente, não pelo relógio do servidor.
 		// O default da lib (tzSistema) carimba o fuso do PROCESSO, e o container
 		// roda em UTC, então todo dhEmi saía com +00:00: uma nota emitida às 08:00
@@ -591,10 +593,7 @@ func callBuffer(h C.LibHandle, call func(buf *C.char, size *C.int) C.int) (int, 
 
 // ultimoRetorno lê NFSE_UltimoRetorno com dimensionamento (hint do tamanho).
 func ultimoRetorno(h C.LibHandle, hint int) string {
-	n := hint
-	if n < bufferLen {
-		n = bufferLen
-	}
+	n := max(hint, bufferLen)
 	buf := make([]byte, n+1)
 	size := C.int(n)
 	C.NFSE_UltimoRetorno(h, (*C.char)(unsafe.Pointer(&buf[0])), &size)

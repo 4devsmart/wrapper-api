@@ -692,6 +692,7 @@ func (g *gerador) escreverTipo(b *strings.Builder, pacote string, t ast.Expr, in
 
 // --- extração de nomes e comentários ----------------------------------------
 
+//nolint:nestif // REFACTOR(item 10): sair cedo quando não há tag.
 func nomeJSON(f *ast.Field) (nome string, omitir bool) {
 	if f.Tag != nil {
 		tag, err := strconv.Unquote(f.Tag.Value)

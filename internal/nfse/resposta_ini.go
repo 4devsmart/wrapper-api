@@ -16,6 +16,8 @@ import (
 // Resposta que NÃO é INI vira um erro único com o texto cru. É o formato que a
 // lib usa quando falha antes de montar a resposta, e é por ali que chega o
 // "Serviço %s não implementado para este provedor" (ERR_NAO_IMP).
+//
+//nolint:gocyclo // REFACTOR(item 9): separar a leitura das seções de mensagem.
 func lerRespostaINI(resp string, campo func(secao, chave, valor string)) (erros, alertas []Mensagem) {
 	resp = strings.TrimSpace(resp)
 	if resp == "" {
