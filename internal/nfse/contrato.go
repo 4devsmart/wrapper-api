@@ -50,7 +50,8 @@ type PedidoTransmissao struct {
 	// Municipio decide o provedor. A DPS não o carrega em lugar previsível o
 	// bastante para extrair do XML com segurança, então é obrigatório aqui.
 	Municipio string `json:"municipio"`
-	// Ambiente é FALLBACK: sai do tpAmb do XML quando a tag existe.
+	// Ambiente é FALLBACK: sai do tpAmb do XML quando a tag existe. Explícito
+	// e diferente do tpAmb do XML, é recusado (ambiente_divergente).
 	Ambiente    string             `json:"ambiente,omitempty"`
 	Emitente    Emitente           `json:"emitente"`
 	Certificado fiscal.Certificado `json:"certificado"`

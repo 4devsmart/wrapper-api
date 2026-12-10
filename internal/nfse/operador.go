@@ -97,7 +97,16 @@ func (o *Operador) Transmitir(ctx context.Context, p PedidoTransmissao) (Respost
 	if err != nil {
 		return RespostaTransmissao{}, err
 	}
-	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
+	// O XML diz em que ambiente foi montado e é ele que manda. O campo
+	// ambiente só vale quando o XML não diz; vindo explícito e contradizendo o
+	// XML, é recusa: eleger um vencedor em silêncio mandaria para produção quem
+	// pediu homologação. Omitido, não contradiz nada (o padrão homologação é
+	// só o fallback).
+	tpAmb := 0
+	if strings.TrimSpace(p.Ambiente) != "" {
+		tpAmb = fiscal.TpAmbDoXML(xml)
+	}
+	if err := fiscal.AmbienteDoPedido(&p.Ambiente, tpAmb, "o tpAmb do XML (xml_b64)"); err != nil {
 		return RespostaTransmissao{}, err
 	}
 	ambiente := fiscal.Primeiro(fiscal.AmbienteDoXML(xml), p.Ambiente)

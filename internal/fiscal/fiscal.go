@@ -107,14 +107,25 @@ var reTpAmb = regexp.MustCompile(`<tpAmb>\s*([12])\s*</tpAmb>`)
 // SEFAZ é 1=produção e 2=homologação, o oposto do ordinal da biblioteca, que é
 // 0=produção; a conversão fica em AmbienteOrdinal.
 func AmbienteDoXML(xml string) string {
-	m := reTpAmb.FindStringSubmatch(xml)
-	if len(m) != 2 {
+	switch TpAmbDoXML(xml) {
+	case 1:
+		return AmbienteProducao
+	case 2:
+		return AmbienteHomologacao
+	default:
 		return ""
 	}
-	if m[1] == "1" {
-		return AmbienteProducao
+}
+
+// TpAmbDoXML lê o tpAmb do XML já montado (1 ou 2), e devolve 0 quando não
+// acha: é o formato que AmbienteDoPedido confere.
+func TpAmbDoXML(xml string) int {
+	m := reTpAmb.FindStringSubmatch(xml)
+	if len(m) != 2 {
+		return 0
 	}
-	return AmbienteHomologacao
+	n, _ := strconv.Atoi(m[1]) // o regex só deixa passar 1 ou 2
+	return n
 }
 
 // AmbienteDoPedido normaliza o ambiente NO PRÓPRIO pedido, para que a sessão

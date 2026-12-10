@@ -76,6 +76,7 @@ info:
     | `json_invalido`: corpo malformado ou **campo com nome desconhecido** | 400 | corrija |
     | `campo_obrigatorio` | 400 | corrija |
     | `certificado_invalido` | 400 | corrija |
+    | `ambiente_divergente`: o campo ambiente contradiz o tpAmb do XML | 400 | corrija |
     | `regras_de_negocio`: a biblioteca reprovou, nada foi transmitido | 422 | corrija |
     | `provedor_nao_suportado`: município sem provedor de NFS-e | 422 | não |
     | `operacao_nao_suportada`: o provedor não implementa | 422 | não |
@@ -286,6 +287,11 @@ paths:
         Na nota autorizada, chave vem também quando o provedor não a devolve
         na resposta (o ISSNet de Brasília no leiaute nacional é um caso): ela é
         lida do XML da NFS-e. Nada muda quando o provedor já a devolve.
+
+        O ambiente sai do tpAmb do XML. O campo ambiente só vale quando o XML
+        não traz tpAmb; informado e diferente dele, a resposta é 400
+        ambiente_divergente e nada é transmitido. Omita o campo ou gere a DPS
+        de novo no ambiente certo.
       requestBody:
         required: true
         content:
@@ -307,6 +313,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RespostaTransmissaoNFSe" }
+        "400": { $ref: "#/components/responses/Erro400" }
         "502": { $ref: "#/components/responses/Erro502" }
 
   /v1/nfse/transmissao/lote:

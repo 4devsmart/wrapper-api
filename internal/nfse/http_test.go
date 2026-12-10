@@ -406,20 +406,49 @@ func TestTransmiteComCertificadoEEmitente(t *testing.T) {
 	}
 }
 
-func TestAmbienteVemDoXMLNaoDoCliente(t *testing.T) {
-	casos := map[string]struct{ tpAmb, ordinal string }{
-		"produção":    {"1", "0"},
-		"homologação": {"2", "1"},
+// O tpAmb do XML decide o ambiente; o campo ambiente só vale quando o XML não
+// diz. Explícito e contraditório é recusa: antes o XML vencia em silêncio, e
+// quem pediu homologação com uma DPS de produção transmitia em produção.
+func TestAmbienteVemDoXMLEContradicaoEhRecusada(t *testing.T) {
+	casos := []struct {
+		nome, tpAmb, ambiente string
+		status                int
+		ordinal               string
+	}{
+		{"omitido segue o XML de produção", "1", "", http.StatusOK, "0"},
+		{"omitido segue o XML de homologação", "2", "", http.StatusOK, "1"},
+		{"explícito e igual ao XML", "1", "producao", http.StatusOK, "0"},
+		{"homologação pedida, XML de produção", "1", "homologacao", http.StatusBadRequest, ""},
+		{"produção pedida, XML de homologação", "2", "producao", http.StatusBadRequest, ""},
+		{"XML sem tpAmb usa o pedido", "", "producao", http.StatusOK, "0"},
 	}
-	for nome, c := range casos {
-		t.Run(nome, func(t *testing.T) {
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			xml := `<DPS><infDPS><serie>1</serie></infDPS></DPS>`
+			if c.tpAmb != "" {
+				xml = xmlFixture(c.tpAmb)
+			}
+			extra := map[string]any{"xml_b64": base64.StdEncoding.EncodeToString([]byte(xml))}
+			if c.ambiente != "" {
+				extra["ambiente"] = c.ambiente
+			}
 			f := &libFake{resTransmitir: acbr.Result{Resposta: "[Envio]\nSucesso=1\n"}}
-			post(t, muxDe(f), "/nfse/transmissao", envelope(munPadraoNacional, map[string]any{
-				"xml_b64":  base64.StdEncoding.EncodeToString([]byte(xmlFixture(c.tpAmb))),
-				"ambiente": map[string]string{"1": "homologacao", "2": "producao"}[c.tpAmb],
-			}))
+			rec := post(t, muxDe(f), "/nfse/transmissao", envelope(munPadraoNacional, extra))
+
+			if rec.Code != c.status {
+				t.Fatalf("status = %d, quero %d: %s", rec.Code, c.status, rec.Body)
+			}
+			if c.status != http.StatusOK {
+				if !strings.Contains(rec.Body.String(), "ambiente_divergente") {
+					t.Errorf("quero ambiente_divergente: %s", rec.Body)
+				}
+				if f.xmlTransmitido != "" {
+					t.Error("a recusa não pode deixar o XML chegar à lib")
+				}
+				return
+			}
 			if got := cfgDaSessao(f.sessao, "Ambiente"); got != c.ordinal {
-				t.Errorf("ordinal = %q, quero %q (tpAmb=%s)", got, c.ordinal, c.tpAmb)
+				t.Errorf("ordinal = %q, quero %q", got, c.ordinal)
 			}
 		})
 	}
