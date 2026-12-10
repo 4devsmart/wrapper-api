@@ -28,11 +28,18 @@ import (
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	if err := run(); err != nil {
+		slog.Error("worker fiscal não subiu", "err", err)
+		os.Exit(1)
+	}
+}
 
+// run sobe o worker e só volta no encerramento. Fica fora de main para que os
+// defer (o Close da lib, sobretudo) rodem antes do os.Exit.
+func run() error {
 	cfg, err := config.Load()
 	if err != nil {
-		slog.Error("falha ao carregar configuração", "err", err)
-		os.Exit(1)
+		return fmt.Errorf("carregando a configuração: %w", err)
 	}
 
 	// NewLocal (e não New): este processo É o dono da lib nativa.
@@ -55,10 +62,12 @@ func main() {
 		}
 	}
 
-	lis, err := escutar(cfg.ACBr.WorkerListen)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	lis, err := escutar(ctx, cfg.ACBr.WorkerListen)
 	if err != nil {
-		slog.Error("falha ao abrir o socket do worker", "socket", cfg.ACBr.WorkerListen, "err", err)
-		os.Exit(1)
+		return fmt.Errorf("abrindo o socket %s: %w", cfg.ACBr.WorkerListen, err)
 	}
 
 	handler, reciclar := acbr.RPCHandler(svc, cfg.ACBr.WorkerSlots, cfg.ACBr.WorkerMaxCalls)
@@ -69,9 +78,6 @@ func main() {
 		// (ACBR_WORKER_TIMEOUT_SECONDS). Cortar aqui deixaria a sessão nativa
 		// órfã, ainda em execução, sem ninguém para ler o resultado.
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	// Reciclagem: atingido o teto de chamadas, o worker sai de forma limpa e o
 	// supervisor sobe um processo novo: memória corrompida por uma chamada não
@@ -105,11 +111,12 @@ func main() {
 		slog.Error("erro no shutdown do worker", "err", err)
 	}
 	slog.Info("worker encerrado")
+	return nil
 }
 
 // escutar abre o socket unix, removendo um arquivo órfão de um processo que
 // morreu sem limpar (é o caso normal quando o worker crasha e é reiniciado).
-func escutar(socket string) (net.Listener, error) {
+func escutar(ctx context.Context, socket string) (net.Listener, error) {
 	// O kernel limita sun_path a 108 bytes e devolve "bind: invalid argument"
 	// quando estoura: mensagem que não diz nada sobre o tamanho do caminho.
 	// Falhar aqui, nomeando o motivo, economiza a hora de depuração.
@@ -118,19 +125,21 @@ func escutar(socket string) (net.Listener, error) {
 		return nil, fmt.Errorf("caminho do socket tem %d bytes e o limite do kernel é %d: use um diretório mais curto em ACBR_WORKER_LISTEN (%s)",
 			len(socket), maxSunPath-1, socket)
 	}
-	if err := os.MkdirAll(filepath.Dir(socket), 0o755); err != nil {
+	// 0755 e 0660 de propósito: a API acessa o socket pelo grupo quando os dois
+	// processos não rodam com o mesmo uid (fsGroup no Kubernetes, por exemplo).
+	if err := os.MkdirAll(filepath.Dir(socket), 0o755); err != nil { //nolint:gosec // o grupo precisa atravessar o diretório
 		return nil, err
 	}
 	if err := os.Remove(socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	lis, err := net.Listen("unix", socket)
+	var lc net.ListenConfig
+	lis, err := lc.Listen(ctx, "unix", socket)
 	if err != nil {
 		return nil, err
 	}
-	// A API roda com o mesmo usuário; 0660 mantém o socket fora do alcance de
-	// outros usuários do container.
-	if err := os.Chmod(socket, 0o660); err != nil {
+	// 0660 mantém o socket fora do alcance de outros usuários do container.
+	if err := os.Chmod(socket, 0o660); err != nil { //nolint:gosec // a API conecta pelo grupo
 		_ = lis.Close()
 		return nil, err
 	}
