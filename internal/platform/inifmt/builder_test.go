@@ -154,3 +154,17 @@ func TestSeq3(t *testing.T) {
 		}
 	}
 }
+
+func TestAgoraComFolga(t *testing.T) {
+	loc := time.FixedZone("BR", -3*3600)
+	meioDia := time.Date(2026, 12, 10, 12, 0, 0, 0, loc)
+	if got := agoraComFolga(meioDia); !got.Equal(meioDia.Add(-folgaRelogio)) {
+		t.Errorf("meio-dia = %v", got)
+	}
+	// Logo depois da meia-noite do dia 1º, o recuo para na meia-noite: o dia
+	// e o mês (a competência) não mudam.
+	virada := time.Date(2027, 1, 1, 0, 0, 30, 0, loc)
+	if got := agoraComFolga(virada); got.Day() != 1 || got.Month() != time.January || got.Year() != 2027 {
+		t.Errorf("virada do ano = %v", got)
+	}
+}

@@ -76,11 +76,24 @@ func (b *Builder) KVIntOpt(chave string, v int) {
 
 // DataHora formata data-hora no fuso do documento. Vazio vira o instante atual,
 // porque o campo é obrigatório e a biblioteca recusaria em branco.
+//
+// Vazio é agora, recuado de folgaRelogio: o fisco recusa data no futuro, e um
+// relógio de container um pouco adiantado bastaria para isso. O recuo para na
+// meia-noite, para não trocar o dia (nem o mês da competência).
 func (b *Builder) DataHora(s string) string {
 	if s == "" {
-		return time.Now().In(b.Local()).Format("02/01/2006 15:04:05")
+		return agoraComFolga(time.Now().In(b.Local())).Format("02/01/2006 15:04:05")
 	}
 	return DataHoraNoFuso(s, b.Local())
+}
+
+// folgaRelogio é o recuo do "agora" contra relógio adiantado.
+const folgaRelogio = 2 * time.Minute
+
+// agoraComFolga recua t de folgaRelogio, sem passar da meia-noite do dia de t.
+func agoraComFolga(t time.Time) time.Time {
+	meiaNoite := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	return t.Add(-min(folgaRelogio, t.Sub(meiaNoite)))
 }
 
 // DataHoraOpt é como DataHora, e vazio continua vazio: a chave some.
