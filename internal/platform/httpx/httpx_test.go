@@ -1,9 +1,11 @@
 package httpx
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -207,8 +209,17 @@ func TestResponderErro_UsaOStatusDoErro(t *testing.T) {
 // Um erro que não foi pensado para o cliente não pode chegar a ele: a mensagem
 // interna pode citar caminho, CNPJ ou o que for.
 func TestResponderErro_ErroComumViraErroInterno(t *testing.T) {
+	var log bytes.Buffer
+	antes := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(antes) })
+
 	w := httptest.NewRecorder()
 	ResponderErro(w, errors.New("abrindo /tmp/sessao-12345678000199: permissão negada"))
+
+	if !strings.Contains(log.String(), "permissão negada") {
+		t.Errorf("a causa do 500 não foi para o log: %q", log.String())
+	}
 
 	if w.Code != http.StatusInternalServerError {
 		t.Errorf("status %d, esperava 500", w.Code)

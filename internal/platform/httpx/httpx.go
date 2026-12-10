@@ -8,6 +8,7 @@ package httpx
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 )
@@ -38,10 +39,12 @@ func ErroComDetalhes(status int, codigo, mensagem string, detalhes any) *Erro {
 func (e *Erro) Error() string { return e.Codigo + ": " + e.Mensagem }
 
 // ResponderErro escreve err no envelope. Um erro que não é *Erro é falha do
-// servidor e vira 500 genérico: a mensagem interna não vai para o cliente.
+// servidor e vira 500 genérico: a mensagem interna não vai para o cliente, vai
+// para o log, senão a causa do 500 some.
 func ResponderErro(w http.ResponseWriter, err error) {
 	e, ok := errors.AsType[*Erro](err)
 	if !ok {
+		slog.Error("erro sem envelope respondido como 500", "err", err)
 		ErroJSON(w, http.StatusInternalServerError, "erro_interno", "erro interno")
 		return
 	}
