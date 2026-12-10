@@ -2,6 +2,64 @@
 
 Escrito por `make release`. Nao edite a mao.
 
+## 2.0.0 — 2026-12-10
+
+### Mudancas incompativeis
+
+- **api**: remove CT-e, MDF-e e boletos; o wrapper fica com NFS-e e NF-e (ef20b29)
+
+### Funcionalidades
+
+- **api**: remove CT-e, MDF-e e boletos; o wrapper fica com NFS-e e NF-e (ef20b29)
+- **acbr**: binding da NF-e modelo 55 no worker (dce1a28)
+- **nfe**: contrato JSON da NF-e 55 e conversão para INI (c7e5f3a)
+- **acbr**: consulta da NF-e a partir do XML, com nfeProc na autorização (c405a6e)
+- **nfe**: rotas de geração, transmissão, consulta e status da NF-e 55 (5bb3de6)
+
+### Correcoes
+
+- **worker**: falha no boot fecha a lib antes de sair (b717a4c)
+- **acbr**: falha ao apagar o diretório da sessão vai para o log (9f911df)
+- **nfse**: toda recusa deixa o código como desfecho no log da operação (2a8e54a)
+- **acbr**: pedido cancelado antes de sair nunca vira resultado indeterminado (b080680)
+- **httpx**: erro sem envelope que vira 500 deixa a causa no log (a97f93c)
+- **nfse**: transmissão recusa ambiente explícito que contradiz o tpAmb do XML (279d531)
+
+### Refatoracao
+
+- adota os idiomas de Go 1.22+ que o modernize aponta (f01ea1f)
+- nomes e comentários no padrão que o revive e o gocritic cobram (3c08779)
+- **fiscal**: erros de pedido viram *httpx.Erro em vez de escrita no writer (39c2432)
+- **nfse**: a trilha do log de operação viaja no contexto, não no writer (573b55e)
+- **nfse**: Operador concentra as operações; geração, transmissão e lote migram (1cbfae8)
+- **nfse**: eventos, consultas, PDF e municípios migram para o Operador (4797610)
+- **fiscal**: Montar pede um Montador de dois métodos, não o binding inteiro (f3e726d)
+- **acbr**: context.Context em todo o caminho até o worker (3278ec4)
+- **nfse**: construtores do INI com um método por seção (95b9d5d)
+- **openapi**: gerador dividido em carga, geração e nomes (edeeed3)
+- **httpx**: remove ErroDetalhado, sem uso desde o erro tipado (4eb8d5b)
+- **nfse**: receptor do Operador com o mesmo nome em todos os arquivos (fb08a5a)
+- **nfse**: desfecho da recusa anotado só na borda, pelo código do erro (fbf702b)
+- **acbr**: sessão nativa separada das funções da NFS-e (afd118f)
+
+### Documentacao
+
+- **claude**: carrega as skills de Go do cc-skills-golang (913bb2a)
+- **acbr**: comentários sem a contagem de interfaces de antes da remoção (e7f1640)
+- **nfe**: escopo da NF-e 55 e o que ela ainda não faz (f91e172)
+
+### Testes
+
+- **openapi**: caracterização do gerador contra a spec commitada (3875405)
+
+### Infraestrutura
+
+- **lint**: amplia o golangci-lint e cria make lint / make lint-cgo (af096b0)
+- **go**: go.mod exige Go 1.27 e adota os idiomas que ele libera (8437ae9)
+- **acbr**: schemas da NF-e dos pacotes oficiais do Portal NF-e (5fd86ba)
+- **acbr**: publicar num release existente mescla o SHA256SUMS (5b77318)
+- **acbr**: snapshot das chaves que o leitor de INI da NF-e lê (9eff53e)
+
 ## 1.8.0 — 2026-11-10
 
 ### Antes de atualizar
