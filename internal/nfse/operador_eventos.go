@@ -83,7 +83,7 @@ func (o *Operador) cancelar(ctx context.Context, t acbr.Sessao, layout Layout, p
 			"evento.numero (NFS-e a cancelar) é obrigatório fora do Padrão Nacional")
 	}
 
-	res, err := o.lib.Cancelar(t, ToINICancelamento(p.Chave, p.Municipio, e))
+	res, err := o.lib.Cancelar(ctx, t, ToINICancelamento(p.Chave, p.Municipio, e))
 	if err != nil {
 		return RespostaEvento{}, o.erroDaLib(ctx, res, err)
 	}
@@ -122,7 +122,7 @@ func (o *Operador) cancelarPorEvento(ctx context.Context, t acbr.Sessao,
 	if msg := ValidarCancelamentoPN(e); msg != "" {
 		return RespostaEvento{}, httpx.NovoErro(http.StatusBadRequest, "pedido_invalido", msg)
 	}
-	res, err := o.lib.EnviarEvento(t, ToINIEvento(EventoPN{
+	res, err := o.lib.EnviarEvento(ctx, t, ToINIEvento(EventoPN{
 		Chave:     p.Chave,
 		TpEvento:  TpEventoCancelamento,
 		TpAmb:     fiscal.TpAmb(p.Ambiente),
@@ -176,7 +176,7 @@ func (o *Operador) substituir(ctx context.Context, t acbr.Sessao, layout Layout,
 		CodigoCancelamento: fiscal.Primeiro(e.Codigo, "1"),
 		MotivoCancelamento: e.Motivo,
 	}
-	res, err := o.lib.SubstituirNFSe(t, ToINIDoLayout(layout, e.DPS), sub)
+	res, err := o.lib.SubstituirNFSe(ctx, t, ToINIDoLayout(layout, e.DPS), sub)
 	if err != nil {
 		return RespostaEvento{}, o.erroDaLib(ctx, res, err)
 	}
@@ -200,7 +200,7 @@ func (o *Operador) substituirPorDPS(ctx context.Context, t acbr.Sessao,
 	if msg := ValidarDPSDoMunicipio(fiscal.Primeiro(MunicipioDoPedido(e.DPS), cmun), e.DPS); msg != "" {
 		return RespostaEvento{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio", msg)
 	}
-	res, err := o.lib.Emitir(t, ToINISubstituicaoPN(e))
+	res, err := o.lib.Emitir(ctx, t, ToINISubstituicaoPN(e))
 	if err != nil {
 		return RespostaEvento{}, o.erroDaLib(ctx, res, err)
 	}

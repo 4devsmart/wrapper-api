@@ -15,6 +15,7 @@
 package acbr
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 
@@ -85,9 +86,9 @@ type Servico interface {
 	// Backend descreve a implementação ativa ("stub" ou "cgo").
 	Backend() string
 	// Version retorna a versão da ACBrLib carregada.
-	Version() (string, error)
+	Version(ctx context.Context) (string, error)
 	// Emitir carrega o INI do documento e o transmite à SEFAZ/provedor.
-	Emitir(t Sessao, ini string) (Result, error)
+	Emitir(ctx context.Context, t Sessao, ini string) (Result, error)
 	// MontarXML carrega o INI e devolve o XML montado pela lib SEM transmitir
 	// (CarregarINI → ObterXml). É a GERAÇÃO: o cliente recebe o
 	// documento e a sua chave antes de qualquer byte sair para a SEFAZ, e é
@@ -95,7 +96,7 @@ type Servico interface {
 	//
 	// NÃO assina: nenhuma lib assina em CarregarINI, e a NFS-e sequer expõe
 	// assinatura separada. Por isso gerar dispensa certificado.
-	MontarXML(t Sessao, ini string) (Result, error)
+	MontarXML(ctx context.Context, t Sessao, ini string) (Result, error)
 	// ValidarRegras roda as validações de REGRAS DE NEGÓCIO da lib sobre o INI
 	// carregado, sem certificado e sem rede: as rejeições que a SEFAZ daria,
 	// antecipadas na geração.
@@ -104,7 +105,7 @@ type Servico interface {
 	// só pode ser validada depois de assinar, o que acontece na transmissão, ainda
 	// antes de transmitir. Devolve ErrNaoSuportado onde a lib não expõe a função
 	// (NFS-e).
-	ValidarRegras(t Sessao, ini string) (Result, error)
+	ValidarRegras(ctx context.Context, t Sessao, ini string) (Result, error)
 	// Transmitir carrega um XML JÁ MONTADO (o da geração) e o envia ao webservice
 	// (CarregarXML → Enviar/Emitir). É a TRANSMISSÃO: o certificado chega aqui, e é
 	// a lib que assina no envio.
@@ -112,14 +113,14 @@ type Servico interface {
 	// Como qualquer envio, NUNCA deve ser repetido às cegas: em falha
 	// indeterminada (ErrIndeterminado) o documento pode ter sido transmitido, e
 	// a recuperação correta é Consultar pela chave.
-	Transmitir(t Sessao, xml string) (Result, error)
+	Transmitir(ctx context.Context, t Sessao, xml string) (Result, error)
 	// Consultar consulta um documento pela chave de acesso.
-	Consultar(t Sessao, chave string) (Result, error)
+	Consultar(ctx context.Context, t Sessao, chave string) (Result, error)
 	// Cancelar envia o evento de cancelamento. Recebe o INI do evento.
-	Cancelar(t Sessao, ini string) (Result, error)
+	Cancelar(ctx context.Context, t Sessao, ini string) (Result, error)
 	// ObterPDF retorna o PDF (base64) da representação gráfica pela chave
 	// (DANFSE).
-	ObterPDF(t Sessao, chave string) (Result, error)
+	ObterPDF(ctx context.Context, t Sessao, chave string) (Result, error)
 	// RenderizarPDF gera a representação gráfica a partir do XML JÁ AUTORIZADO
 	// (CarregarXML → SalvarPDF), fora do fluxo de emissão.
 	//
@@ -128,7 +129,7 @@ type Servico interface {
 	// a transmissão: um SIGSEGV ali matava o processo com o documento já
 	// autorizado na SEFAZ e nada persistido. Separado, o pior caso é perder o
 	// PDF, que se regenera a partir do XML.
-	RenderizarPDF(t Sessao, xml string) (Result, error)
+	RenderizarPDF(ctx context.Context, t Sessao, xml string) (Result, error)
 	// Close libera recursos.
 	Close() error
 }
@@ -140,12 +141,12 @@ type NFSeServico interface {
 	// SubstituirNFSe substitui uma NFS-e: carrega a DPS substituta (iniNovaDPS,
 	// via NFSE_CarregarINI) e envia a substituição identificando a NFS-e antiga
 	// (sub). O componente exige a DPS nova carregada antes (NotasFiscais.Count>0).
-	SubstituirNFSe(t Sessao, iniNovaDPS string, sub SubstituicaoNFSe) (Result, error)
+	SubstituirNFSe(ctx context.Context, t Sessao, iniNovaDPS string, sub SubstituicaoNFSe) (Result, error)
 	// EnviarEvento transmite um evento de NFS-e a partir do INI [Evento]
 	// (NFSE_EnviarEvento). É por aqui que o Padrão Nacional cancela: o provedor
 	// dele não implementa o webservice CancelaNFSe, e o cancelamento é o evento
 	// e101101 do pedido de registro de evento.
-	EnviarEvento(t Sessao, ini string) (Result, error)
+	EnviarEvento(ctx context.Context, t Sessao, ini string) (Result, error)
 	// InformacoesProvedor devolve o que o provedor do município configurado na
 	// sessão de fato expõe (NFSE_ObterInformacoesProvedor): identificação,
 	// autenticações exigidas e a lista de serviços disponibilizados.
@@ -153,7 +154,7 @@ type NFSeServico interface {
 	// Não vai à prefeitura: é a capacidade que a própria lib declara para aquele
 	// provedor. Existe para que "não dá para cancelar aqui" seja uma resposta
 	// verificada, e não um palpite nosso.
-	InformacoesProvedor(t Sessao) (Result, error)
+	InformacoesProvedor(ctx context.Context, t Sessao) (Result, error)
 	// ConsultarDFe consulta a Distribuição DF-e por NSU.
 	//
 	// Com cnpj, a consulta sai com o cnpjConsulta (NFSE_ConsultarDFePorCNPJ, do
@@ -161,24 +162,24 @@ type NFSeServico interface {
 	// é o caminho das classes que falam com o servidor da prefeitura, onde o
 	// parâmetro não foi testado. A config da sessão não supre o CNPJ: o
 	// componente não a lê para montar a URL.
-	ConsultarDFe(t Sessao, cnpj string, nsu int) (Result, error)
+	ConsultarDFe(ctx context.Context, t Sessao, cnpj string, nsu int) (Result, error)
 	// ConsultarDPSPorChave consulta a NFS-e gerada a partir de uma DPS, usando a
 	// chave DA DPS: a que a geração devolve, antes de qualquer transmissão.
 	//
 	// É a recuperação da NFS-e: sem estado no servidor, um envio cujo desfecho se
 	// perdeu só é resolvível perguntando ao ADN se aquela DPS virou nota. É a
 	// razão de a geração devolver o identificador da DPS.
-	ConsultarDPSPorChave(t Sessao, chaveDPS string) (Result, error)
+	ConsultarDPSPorChave(ctx context.Context, t Sessao, chaveDPS string) (Result, error)
 	// ConsultarPorNumero consulta a NFS-e pelo número (paginação por pagina≥1).
-	ConsultarPorNumero(t Sessao, numero string, pagina int) (Result, error)
+	ConsultarPorNumero(ctx context.Context, t Sessao, numero string, pagina int) (Result, error)
 	// ConsultarPorFaixa consulta NFS-e numa faixa de números (paginação).
-	ConsultarPorFaixa(t Sessao, inicial, final string, pagina int) (Result, error)
+	ConsultarPorFaixa(ctx context.Context, t Sessao, inicial, final string, pagina int) (Result, error)
 	// ConsultarPorRps consulta a NFS-e a partir do RPS que a originou.
-	ConsultarPorRps(t Sessao, numeroRps, serie, tipo, codVerificacao string) (Result, error)
+	ConsultarPorRps(ctx context.Context, t Sessao, numeroRps, serie, tipo, codVerificacao string) (Result, error)
 	// ConsultarSituacao consulta a situação de um lote pelo protocolo/numLote.
-	ConsultarSituacao(t Sessao, protocolo, numLote string) (Result, error)
+	ConsultarSituacao(ctx context.Context, t Sessao, protocolo, numLote string) (Result, error)
 	// ConsultarLoteRps consulta o resultado de um lote de RPS pelo protocolo/numLote.
-	ConsultarLoteRps(t Sessao, protocolo, numLote string) (Result, error)
+	ConsultarLoteRps(ctx context.Context, t Sessao, protocolo, numLote string) (Result, error)
 }
 
 // SubstituicaoNFSe identifica a NFS-e antiga numa substituição (evita parâmetros

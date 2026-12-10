@@ -1,11 +1,13 @@
 package acbr
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"github.com/4devsmart/wrapper-api/internal/platform/httpx"
 	"net/http"
 	"sync"
+
+	"github.com/4devsmart/wrapper-api/internal/platform/httpx"
 )
 
 // RPCHandler expõe os serviços do binding local como um servidor RPC (ver
@@ -64,7 +66,7 @@ func RPCHandler(s *Servicos, slots, maxCalls int) (http.Handler, <-chan struct{}
 		}
 
 		contar()
-		resp, conhecido := Despachar(s, p)
+		resp, conhecido := Despachar(r.Context(), s, p)
 		if !conhecido {
 			httpx.JSON(w, http.StatusBadRequest, Resposta{
 				Erro: "método desconhecido: " + p.Servico + "/" + p.Metodo,
@@ -78,43 +80,43 @@ func RPCHandler(s *Servicos, slots, maxCalls int) (http.Handler, <-chan struct{}
 
 // Despachar executa o método pedido no serviço correspondente. conhecido=false
 // quando o par serviço/método não existe: erro de protocolo, não de operação.
-func Despachar(s *Servicos, p Pedido) (resp Resposta, conhecido bool) {
+func Despachar(ctx context.Context, s *Servicos, p Pedido) (resp Resposta, conhecido bool) {
 	if p.Servico != ServicoNFSe {
 		return Resposta{}, false
 	}
-	if r, ok := chamarComum(s.NFSe, p); ok {
+	if r, ok := chamarComum(ctx, s.NFSe, p); ok {
 		return r, true
 	}
-	return chamarNFSe(s.NFSe, p)
+	return chamarNFSe(ctx, s.NFSe, p)
 }
 
 // chamarComum trata os métodos da interface Servico.
-func chamarComum(sv Servico, p Pedido) (Resposta, bool) {
+func chamarComum(ctx context.Context, sv Servico, p Pedido) (Resposta, bool) {
 	a := p.Args
 	switch p.Metodo {
 	case "Version":
-		return respostaVersao(sv.Version()), true
+		return respostaVersao(sv.Version(ctx)), true
 	case "Emitir":
-		return resposta(sv.Emitir(p.Sessao, a.INI)), true
+		return resposta(sv.Emitir(ctx, p.Sessao, a.INI)), true
 	case "MontarXML":
-		return resposta(sv.MontarXML(p.Sessao, a.INI)), true
+		return resposta(sv.MontarXML(ctx, p.Sessao, a.INI)), true
 	case "ValidarRegras":
-		return resposta(sv.ValidarRegras(p.Sessao, a.INI)), true
+		return resposta(sv.ValidarRegras(ctx, p.Sessao, a.INI)), true
 	case "Transmitir":
-		return resposta(sv.Transmitir(p.Sessao, a.XML)), true
+		return resposta(sv.Transmitir(ctx, p.Sessao, a.XML)), true
 	case "Consultar":
-		return resposta(sv.Consultar(p.Sessao, a.Chave)), true
+		return resposta(sv.Consultar(ctx, p.Sessao, a.Chave)), true
 	case "Cancelar":
-		return resposta(sv.Cancelar(p.Sessao, a.INI)), true
+		return resposta(sv.Cancelar(ctx, p.Sessao, a.INI)), true
 	case "ObterPDF":
-		return resposta(sv.ObterPDF(p.Sessao, a.Chave)), true
+		return resposta(sv.ObterPDF(ctx, p.Sessao, a.Chave)), true
 	case "RenderizarPDF":
-		return resposta(sv.RenderizarPDF(p.Sessao, a.XML)), true
+		return resposta(sv.RenderizarPDF(ctx, p.Sessao, a.XML)), true
 	}
 	return Resposta{}, false
 }
 
-func chamarNFSe(sv NFSeServico, p Pedido) (Resposta, bool) {
+func chamarNFSe(ctx context.Context, sv NFSeServico, p Pedido) (Resposta, bool) {
 	a := p.Args
 	switch p.Metodo {
 	case "SubstituirNFSe":
@@ -122,25 +124,25 @@ func chamarNFSe(sv NFSeServico, p Pedido) (Resposta, bool) {
 		if a.Sub != nil {
 			sub = *a.Sub
 		}
-		return resposta(sv.SubstituirNFSe(p.Sessao, a.INI, sub)), true
+		return resposta(sv.SubstituirNFSe(ctx, p.Sessao, a.INI, sub)), true
 	case "EnviarEvento":
-		return resposta(sv.EnviarEvento(p.Sessao, a.INI)), true
+		return resposta(sv.EnviarEvento(ctx, p.Sessao, a.INI)), true
 	case "InformacoesProvedor":
-		return resposta(sv.InformacoesProvedor(p.Sessao)), true
+		return resposta(sv.InformacoesProvedor(ctx, p.Sessao)), true
 	case "ConsultarDFe":
-		return resposta(sv.ConsultarDFe(p.Sessao, a.CNPJ, a.NSU)), true
+		return resposta(sv.ConsultarDFe(ctx, p.Sessao, a.CNPJ, a.NSU)), true
 	case "ConsultarDPSPorChave":
-		return resposta(sv.ConsultarDPSPorChave(p.Sessao, a.Chave)), true
+		return resposta(sv.ConsultarDPSPorChave(ctx, p.Sessao, a.Chave)), true
 	case "ConsultarPorNumero":
-		return resposta(sv.ConsultarPorNumero(p.Sessao, a.Numero, a.Pagina)), true
+		return resposta(sv.ConsultarPorNumero(ctx, p.Sessao, a.Numero, a.Pagina)), true
 	case "ConsultarPorFaixa":
-		return resposta(sv.ConsultarPorFaixa(p.Sessao, a.Numero, a.NumeroFinal, a.Pagina)), true
+		return resposta(sv.ConsultarPorFaixa(ctx, p.Sessao, a.Numero, a.NumeroFinal, a.Pagina)), true
 	case "ConsultarPorRps":
-		return resposta(sv.ConsultarPorRps(p.Sessao, a.Numero, a.Serie, a.Tipo, a.CodVerificacao)), true
+		return resposta(sv.ConsultarPorRps(ctx, p.Sessao, a.Numero, a.Serie, a.Tipo, a.CodVerificacao)), true
 	case "ConsultarSituacao":
-		return resposta(sv.ConsultarSituacao(p.Sessao, a.Protocolo, a.NumLote)), true
+		return resposta(sv.ConsultarSituacao(ctx, p.Sessao, a.Protocolo, a.NumLote)), true
 	case "ConsultarLoteRps":
-		return resposta(sv.ConsultarLoteRps(p.Sessao, a.Protocolo, a.NumLote)), true
+		return resposta(sv.ConsultarLoteRps(ctx, p.Sessao, a.Protocolo, a.NumLote)), true
 	}
 	return Resposta{}, false
 }

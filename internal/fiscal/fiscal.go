@@ -8,6 +8,7 @@
 package fiscal
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -264,8 +265,8 @@ type Validacao struct {
 // Montador é o que a geração precisa da lib: montar o XML e validar as regras.
 // Qualquer binding de documento o satisfaz.
 type Montador interface {
-	MontarXML(t acbr.Sessao, ini string) (acbr.Result, error)
-	ValidarRegras(t acbr.Sessao, ini string) (acbr.Result, error)
+	MontarXML(ctx context.Context, t acbr.Sessao, ini string) (acbr.Result, error)
+	ValidarRegras(ctx context.Context, t acbr.Sessao, ini string) (acbr.Result, error)
 }
 
 // Montar gera o documento, e é comum a todos: monta o XML a partir do INI e roda
@@ -275,12 +276,12 @@ type Montador interface {
 // São duas sessões nativas. É deliberado: sem certificado, abrir sessão é
 // barato: o custo real, carregar o PFX, só existe na transmissão. Juntar as duas num
 // método do binding é otimização a fazer depois de medir.
-func Montar(svc Montador, t acbr.Sessao, ini string) (xml string, val Validacao, res acbr.Result, err error) {
-	res, err = svc.MontarXML(t, ini)
+func Montar(ctx context.Context, svc Montador, t acbr.Sessao, ini string) (xml string, val Validacao, res acbr.Result, err error) {
+	res, err = svc.MontarXML(ctx, t, ini)
 	if err != nil {
 		return "", Validacao{}, res, err
 	}
-	val, resVal, err := validarRegras(svc, t, ini)
+	val, resVal, err := validarRegras(ctx, svc, t, ini)
 	if err != nil {
 		// A validação é a segunda chamada, e falhar nela não é detalhe: o XML
 		// existe, mas ninguém conferiu as regras. Devolver o documento com
@@ -297,8 +298,8 @@ func Montar(svc Montador, t acbr.Sessao, ini string) (xml string, val Validacao,
 // incondicionalmente (ACBrLibCTeBase.pas:554 é um exemplo). Quem diz que
 // passou é a RESPOSTA VIR VAZIA. Conferir o código daria "válido" para qualquer
 // documento.
-func validarRegras(svc Montador, t acbr.Sessao, ini string) (Validacao, acbr.Result, error) {
-	res, err := svc.ValidarRegras(t, ini)
+func validarRegras(ctx context.Context, svc Montador, t acbr.Sessao, ini string) (Validacao, acbr.Result, error) {
+	res, err := svc.ValidarRegras(ctx, t, ini)
 	switch {
 	case errors.Is(err, acbr.ErrNaoSuportado):
 		// A lib não expõe validação para este documento (NFS-e). Honesto é dizer

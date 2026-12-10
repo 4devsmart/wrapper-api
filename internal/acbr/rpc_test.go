@@ -40,7 +40,7 @@ func handlerDeTeste(s *Servicos, slots int) http.Handler {
 	return h
 }
 
-func (f *servicoFake) Emitir(t Sessao, ini string) (Result, error) {
+func (f *servicoFake) Emitir(_ context.Context, t Sessao, ini string) (Result, error) {
 	f.chamadas.Add(1)
 	if n := f.emCurso.Add(1); n > f.pico.Load() {
 		f.pico.Store(n)
@@ -53,7 +53,7 @@ func (f *servicoFake) Emitir(t Sessao, ini string) (Result, error) {
 	return f.result, f.err
 }
 
-func (f *servicoFake) Version() (string, error) { return f.versaoFake, nil }
+func (f *servicoFake) Version(_ context.Context) (string, error) { return f.versaoFake, nil }
 
 // servicosFake monta um *Servicos com o fake no serviço da NFS-e.
 func servicosFake(f *servicoFake) *Servicos {
@@ -93,7 +93,7 @@ func TestRPC_RoundTripEmissao(t *testing.T) {
 		SenhaPFX:  "segredo",
 		Config:    []ConfigKV{{Section: "NFSe", Key: "CodigoMunicipio", Value: "3550308"}},
 	}
-	res, err := svc.NFSe.Emitir(sessao, "[DPS]\nnDPS=1\n")
+	res, err := svc.NFSe.Emitir(context.Background(), sessao, "[DPS]\nnDPS=1\n")
 	if err != nil {
 		t.Fatalf("Emitir devolveu erro: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestRPC_PreservaErrUnavailable(t *testing.T) {
 	// O stub responde ErrUnavailable a tudo: é o cenário "worker sem a lib".
 	svc := clienteDe(t, workerDeTeste(t, &servicoFake{err: ErrUnavailable}, 1), 1, 5*time.Second)
 
-	_, err := svc.NFSe.Emitir(Sessao{}, "[DPS]")
+	_, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[DPS]")
 	if err == nil {
 		t.Fatal("esperava erro")
 	}
@@ -139,7 +139,7 @@ func TestRPC_ErroDaLibNaoViraIndisponivel(t *testing.T) {
 	}
 	svc := clienteDe(t, workerDeTeste(t, f, 1), 1, 5*time.Second)
 
-	res, err := svc.NFSe.Emitir(Sessao{}, "[DPS]")
+	res, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[DPS]")
 	if err == nil {
 		t.Fatal("esperava erro")
 	}
@@ -157,7 +157,7 @@ func TestRemoto_WorkerInacessivelEhIndisponivel(t *testing.T) {
 	socket := filepath.Join(t.TempDir(), "nao-existe.sock")
 	svc := clienteDe(t, socket, 1, 2*time.Second)
 
-	_, err := svc.NFSe.Emitir(Sessao{}, "[DPS]")
+	_, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[DPS]")
 	if err == nil {
 		t.Fatal("esperava erro")
 	}
@@ -181,7 +181,7 @@ func TestRemoto_QuedaDuranteChamadaAvisaRiscoDeDuplicidade(t *testing.T) {
 	defer ts.Close()
 
 	svc := clienteDe(t, ts.URL, 1, 5*time.Second)
-	_, err := svc.NFSe.Emitir(Sessao{}, "[DPS]")
+	_, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[DPS]")
 	if err == nil {
 		t.Fatal("esperava erro")
 	}
@@ -222,7 +222,7 @@ func TestPool_LimitaChamadasSimultaneas(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			if _, err := svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]"); err != nil {
+			if _, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[IdentificacaoNFSe]"); err != nil {
 				t.Errorf("Emitir concorrente falhou: %v", err)
 			}
 		})
@@ -243,7 +243,7 @@ func TestRemoto_BackendEVersao(t *testing.T) {
 	if b := svc.NFSe.Backend(); b != "worker" {
 		t.Errorf("Backend do binding remoto deveria ser 'worker', veio %q", b)
 	}
-	v, err := svc.NFSe.Version()
+	v, err := svc.NFSe.Version(context.Background())
 	if err != nil {
 		t.Fatalf("Version falhou: %v", err)
 	}
@@ -270,7 +270,7 @@ func TestPool_WorkerMortoNaoRoubaAFila(t *testing.T) {
 	// encontrar o vivo, porque o morto fica de quarentena.
 	var indisponiveis int
 	for range 6 {
-		if _, err := svc.NFSe.Emitir(Sessao{}, "[DPS]"); err != nil {
+		if _, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[DPS]"); err != nil {
 			if !errors.Is(err, ErrUnavailable) {
 				t.Fatalf("erro inesperado: %v", err)
 			}
@@ -294,7 +294,7 @@ func TestPool_EsperaNaFilaNaoEncurtaAChamada(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Go(func() {
-			if _, err := svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]"); err != nil {
+			if _, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[IdentificacaoNFSe]"); err != nil {
 				t.Errorf("Emitir falhou por ter esperado na fila: %v", err)
 			}
 		})
@@ -312,12 +312,38 @@ func TestPool_FilaEsgotadaNaoViraIndeterminado(t *testing.T) {
 	})
 	<-p.livres // a única vaga fica ocupada até o fim do teste
 
-	_, err := p.chamar(Pedido{Servico: ServicoNFSe, Metodo: "Emitir"})
+	_, err := p.chamar(context.Background(), Pedido{Servico: ServicoNFSe, Metodo: "Emitir"})
 	if !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrIndeterminado) {
 		t.Errorf("quero ErrUnavailable, veio: %v", err)
 	}
 	if n := f.chamadas.Load(); n != 0 {
 		t.Errorf("%d chamadas chegaram à lib; a da fila não podia sair", n)
+	}
+}
+
+// Cancelado na fila, o pedido desiste já, sem esperar o prazo, e com a mesma
+// garantia da fila esgotada: nada saiu.
+func TestPool_CanceladoNaFilaNaoEsperaOPrazo(t *testing.T) {
+	f := &servicoFake{}
+	p := novoPool(config.ACBr{
+		Workers:       []string{workerDeTeste(t, f, 1)},
+		WorkerSlots:   1,
+		WorkerTimeout: time.Minute,
+	})
+	<-p.livres // a única vaga fica ocupada até o fim do teste
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	inicio := time.Now()
+	_, err := p.chamar(ctx, Pedido{Servico: ServicoNFSe, Metodo: "Emitir"})
+	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, context.Canceled) {
+		t.Errorf("quero ErrUnavailable com context.Canceled, veio: %v", err)
+	}
+	if d := time.Since(inicio); d > 5*time.Second {
+		t.Errorf("esperou %s na fila com o pedido já cancelado", d)
+	}
+	if n := f.chamadas.Load(); n != 0 {
+		t.Errorf("%d chamadas chegaram à lib; a cancelada não podia sair", n)
 	}
 }
 
@@ -330,7 +356,7 @@ func TestRemoto_SaudavelNaoDisputaAVaga(t *testing.T) {
 	emitindo := make(chan struct{})
 	go func() {
 		defer close(emitindo)
-		_, _ = svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]")
+		_, _ = svc.NFSe.Emitir(context.Background(), Sessao{}, "[IdentificacaoNFSe]")
 	}()
 	time.Sleep(30 * time.Millisecond)
 
@@ -375,7 +401,7 @@ func TestReciclagemSinalizaAposTeto(t *testing.T) {
 	defer ts.Close()
 	svc := clienteDe(t, ts.URL, 1, 5*time.Second)
 
-	if _, err := svc.NFSe.Emitir(Sessao{}, "[DPS]"); err != nil {
+	if _, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[DPS]"); err != nil {
 		t.Fatalf("1ª chamada: %v", err)
 	}
 	select {
@@ -384,7 +410,7 @@ func TestReciclagemSinalizaAposTeto(t *testing.T) {
 	default:
 	}
 
-	if _, err := svc.NFSe.Emitir(Sessao{}, "[DPS]"); err != nil {
+	if _, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[DPS]"); err != nil {
 		t.Fatalf("2ª chamada: %v", err)
 	}
 	select {
@@ -404,7 +430,7 @@ func TestReciclagemDesligadaPorPadrao(t *testing.T) {
 	svc := clienteDe(t, ts.URL, 1, 5*time.Second)
 
 	for i := range 5 {
-		if _, err := svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]"); err != nil {
+		if _, err := svc.NFSe.Emitir(context.Background(), Sessao{}, "[IdentificacaoNFSe]"); err != nil {
 			t.Fatalf("chamada %d: %v", i, err)
 		}
 	}
@@ -434,7 +460,7 @@ func TestDespachoCobreTodasAsInterfaces(t *testing.T) {
 			if locais[metodo] {
 				continue
 			}
-			if _, conhecido := Despachar(svc, Pedido{Servico: servico, Metodo: metodo}); !conhecido {
+			if _, conhecido := Despachar(context.Background(), svc, Pedido{Servico: servico, Metodo: metodo}); !conhecido {
 				t.Errorf("%s/%s: método da interface sem case no despacho RPC (rpcserver.go)", servico, metodo)
 			}
 		}
@@ -459,17 +485,17 @@ type fluxoFake struct {
 	errValidar    error
 }
 
-func (f *fluxoFake) MontarXML(t Sessao, ini string) (Result, error) {
+func (f *fluxoFake) MontarXML(_ context.Context, t Sessao, ini string) (Result, error) {
 	f.montarINI, f.montarSessao = ini, t
 	return f.resMontar, nil
 }
 
-func (f *fluxoFake) Transmitir(t Sessao, xml string) (Result, error) {
+func (f *fluxoFake) Transmitir(_ context.Context, t Sessao, xml string) (Result, error) {
 	f.transmitirXML, f.transmitirTn = xml, t
 	return f.resTransmitir, nil
 }
 
-func (f *fluxoFake) ValidarRegras(_ Sessao, ini string) (Result, error) {
+func (f *fluxoFake) ValidarRegras(_ context.Context, _ Sessao, ini string) (Result, error) {
 	f.validarINI = ini
 	return Result{}, f.errValidar
 }
@@ -485,7 +511,7 @@ func TestRPC_GerarETransmitirAtravessamOWorker(t *testing.T) {
 
 	// Gerar: monta e valida SEM certificado. É o que permite testar a camada de
 	// montagem: o ativo real do projeto, sem um .pfx no repositório.
-	res, err := cli.MontarXML(Sessao{CNPJ: "12345678000199"}, "[IdentificacaoNFSe]\nNumero=1")
+	res, err := cli.MontarXML(context.Background(), Sessao{CNPJ: "12345678000199"}, "[IdentificacaoNFSe]\nNumero=1")
 	if err != nil {
 		t.Fatalf("MontarXML: %v", err)
 	}
@@ -497,7 +523,7 @@ func TestRPC_GerarETransmitirAtravessamOWorker(t *testing.T) {
 	}
 
 	// Transmitir: envia o XML gerado, agora com o certificado na sessão.
-	res, err = cli.Transmitir(Sessao{CNPJ: "12345678000199", PFXBase64: "cGZ4", SenhaPFX: "s3nh4"}, f.resMontar.XML)
+	res, err = cli.Transmitir(context.Background(), Sessao{CNPJ: "12345678000199", PFXBase64: "cGZ4", SenhaPFX: "s3nh4"}, f.resMontar.XML)
 	if err != nil {
 		t.Fatalf("Transmitir: %v", err)
 	}
@@ -520,7 +546,7 @@ func TestRPC_NaoSuportadoNaoViraIndisponivel(t *testing.T) {
 	ts := httptest.NewServer(handlerDeTeste(&Servicos{NFSe: f}, 1))
 	t.Cleanup(ts.Close)
 
-	_, err := clienteDe(t, ts.URL, 1, 5*time.Second).NFSe.ValidarRegras(Sessao{}, "[DPS]")
+	_, err := clienteDe(t, ts.URL, 1, 5*time.Second).NFSe.ValidarRegras(context.Background(), Sessao{}, "[DPS]")
 	if err == nil {
 		t.Fatal("esperava erro")
 	}
@@ -544,7 +570,7 @@ func TestTransmitir_QuedaNoMeioNaoAutorizaRepetir(t *testing.T) {
 	}))
 	t.Cleanup(ts.Close)
 
-	_, err := clienteDe(t, ts.URL, 1, 5*time.Second).NFSe.Transmitir(Sessao{}, "<DPS/>")
+	_, err := clienteDe(t, ts.URL, 1, 5*time.Second).NFSe.Transmitir(context.Background(), Sessao{}, "<DPS/>")
 	if err == nil {
 		t.Fatal("esperava erro")
 	}
@@ -578,9 +604,9 @@ func TestQuedaEmMetodoLocalNaoViraIndeterminado(t *testing.T) {
 
 	svc := clienteDe(t, ts.URL, 1, 5*time.Second)
 	for nome, chamada := range map[string]func() error{
-		"MontarXML":     func() error { _, err := svc.NFSe.MontarXML(Sessao{}, "[ide]"); return err },
-		"ValidarRegras": func() error { _, err := svc.NFSe.ValidarRegras(Sessao{}, "[ide]"); return err },
-		"RenderizarPDF": func() error { _, err := svc.NFSe.RenderizarPDF(Sessao{}, "<NFSe/>"); return err },
+		"MontarXML":     func() error { _, err := svc.NFSe.MontarXML(context.Background(), Sessao{}, "[ide]"); return err },
+		"ValidarRegras": func() error { _, err := svc.NFSe.ValidarRegras(context.Background(), Sessao{}, "[ide]"); return err },
+		"RenderizarPDF": func() error { _, err := svc.NFSe.RenderizarPDF(context.Background(), Sessao{}, "<NFSe/>"); return err },
 	} {
 		t.Run(nome, func(t *testing.T) {
 			err := chamada()

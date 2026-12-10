@@ -1,6 +1,7 @@
 package acbr
 
 import (
+	"context"
 	"fmt"
 	"net/http/httptest"
 	"reflect"
@@ -42,67 +43,67 @@ func (e *espiao) reg(metodo string, t Sessao, args ...any) (Result, error) {
 
 func (e *espiao) Backend() string { return "espiao" }
 func (e *espiao) Close() error    { return nil }
-func (e *espiao) Version() (string, error) {
+func (e *espiao) Version(_ context.Context) (string, error) {
 	e.metodo, e.args = "Version", nil
 	return "1.0", nil
 }
 
 // Servico.
-func (e *espiao) Emitir(t Sessao, ini string) (Result, error) {
+func (e *espiao) Emitir(_ context.Context, t Sessao, ini string) (Result, error) {
 	return e.reg("Emitir", t, ini)
 }
-func (e *espiao) MontarXML(t Sessao, ini string) (Result, error) {
+func (e *espiao) MontarXML(_ context.Context, t Sessao, ini string) (Result, error) {
 	return e.reg("MontarXML", t, ini)
 }
-func (e *espiao) ValidarRegras(t Sessao, ini string) (Result, error) {
+func (e *espiao) ValidarRegras(_ context.Context, t Sessao, ini string) (Result, error) {
 	return e.reg("ValidarRegras", t, ini)
 }
-func (e *espiao) Transmitir(t Sessao, xml string) (Result, error) {
+func (e *espiao) Transmitir(_ context.Context, t Sessao, xml string) (Result, error) {
 	return e.reg("Transmitir", t, xml)
 }
-func (e *espiao) Consultar(t Sessao, chave string) (Result, error) {
+func (e *espiao) Consultar(_ context.Context, t Sessao, chave string) (Result, error) {
 	return e.reg("Consultar", t, chave)
 }
-func (e *espiao) Cancelar(t Sessao, ini string) (Result, error) {
+func (e *espiao) Cancelar(_ context.Context, t Sessao, ini string) (Result, error) {
 	return e.reg("Cancelar", t, ini)
 }
-func (e *espiao) ObterPDF(t Sessao, chave string) (Result, error) {
+func (e *espiao) ObterPDF(_ context.Context, t Sessao, chave string) (Result, error) {
 	return e.reg("ObterPDF", t, chave)
 }
-func (e *espiao) RenderizarPDF(t Sessao, xml string) (Result, error) {
+func (e *espiao) RenderizarPDF(_ context.Context, t Sessao, xml string) (Result, error) {
 	return e.reg("RenderizarPDF", t, xml)
 }
 
 // NFS-e.
-func (e *espiao) SubstituirNFSe(t Sessao, ini string, sub SubstituicaoNFSe) (Result, error) {
+func (e *espiao) SubstituirNFSe(_ context.Context, t Sessao, ini string, sub SubstituicaoNFSe) (Result, error) {
 	return e.reg("SubstituirNFSe", t, ini, sub)
 }
-func (e *espiao) InformacoesProvedor(t Sessao) (Result, error) {
+func (e *espiao) InformacoesProvedor(_ context.Context, t Sessao) (Result, error) {
 	return e.reg("InformacoesProvedor", t)
 }
-func (e *espiao) ConsultarDFe(t Sessao, cnpj string, nsu int) (Result, error) {
+func (e *espiao) ConsultarDFe(_ context.Context, t Sessao, cnpj string, nsu int) (Result, error) {
 	return e.reg("ConsultarDFe", t, cnpj, nsu)
 }
-func (e *espiao) ConsultarDPSPorChave(t Sessao, chave string) (Result, error) {
+func (e *espiao) ConsultarDPSPorChave(_ context.Context, t Sessao, chave string) (Result, error) {
 	return e.reg("ConsultarDPSPorChave", t, chave)
 }
-func (e *espiao) ConsultarPorNumero(t Sessao, numero string, pagina int) (Result, error) {
+func (e *espiao) ConsultarPorNumero(_ context.Context, t Sessao, numero string, pagina int) (Result, error) {
 	return e.reg("ConsultarPorNumero", t, numero, pagina)
 }
-func (e *espiao) ConsultarPorFaixa(t Sessao, inicial, final string, pagina int) (Result, error) {
+func (e *espiao) ConsultarPorFaixa(_ context.Context, t Sessao, inicial, final string, pagina int) (Result, error) {
 	return e.reg("ConsultarPorFaixa", t, inicial, final, pagina)
 }
-func (e *espiao) ConsultarPorRps(t Sessao, numero, serie, tipo, cod string) (Result, error) {
+func (e *espiao) ConsultarPorRps(_ context.Context, t Sessao, numero, serie, tipo, cod string) (Result, error) {
 	return e.reg("ConsultarPorRps", t, numero, serie, tipo, cod)
 }
-func (e *espiao) ConsultarSituacao(t Sessao, protocolo, numLote string) (Result, error) {
+func (e *espiao) ConsultarSituacao(_ context.Context, t Sessao, protocolo, numLote string) (Result, error) {
 	return e.reg("ConsultarSituacao", t, protocolo, numLote)
 }
-func (e *espiao) ConsultarLoteRps(t Sessao, protocolo, numLote string) (Result, error) {
+func (e *espiao) ConsultarLoteRps(_ context.Context, t Sessao, protocolo, numLote string) (Result, error) {
 	return e.reg("ConsultarLoteRps", t, protocolo, numLote)
 }
 
-func (e *espiao) EnviarEvento(t Sessao, ini string) (Result, error) {
+func (e *espiao) EnviarEvento(_ context.Context, t Sessao, ini string) (Result, error) {
 	return e.reg("EnviarEvento", t, ini)
 }
 
@@ -175,6 +176,11 @@ func sentinelas(t *testing.T, tipo reflect.Type, sessao Sessao) ([]reflect.Value
 		in := tipo.In(i)
 		if in == reflect.TypeFor[Sessao]() {
 			entradas = append(entradas, reflect.ValueOf(sessao))
+			continue
+		}
+		// O contexto não atravessa o fio: entra na chamada e não é conferido.
+		if in == reflect.TypeFor[context.Context]() {
+			entradas = append(entradas, reflect.ValueOf(context.Background()))
 			continue
 		}
 		v := sentinela(t, in, i)

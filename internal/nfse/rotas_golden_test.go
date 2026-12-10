@@ -1,6 +1,7 @@
 package nfse
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"maps"
@@ -30,7 +31,7 @@ func (l *libQueRegistra) anota(metodo string, t acbr.Sessao) {
 	l.chamadas = append(l.chamadas, metodo+"@"+cfgDaSessao(t, "CodigoMunicipio")+cred)
 }
 
-func (l *libQueRegistra) MontarXML(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (l *libQueRegistra) MontarXML(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	l.anota("MontarXML", t)
 	if lay, _ := LayoutDoMunicipio(cfgDaSessao(t, "CodigoMunicipio")); lay != LayoutPadraoNacional {
 		return acbr.Result{XML: xmlRpsFixture}, nil
@@ -38,58 +39,58 @@ func (l *libQueRegistra) MontarXML(t acbr.Sessao, _ string) (acbr.Result, error)
 	return acbr.Result{XML: xmlFixture("2")}, nil
 }
 
-func (l *libQueRegistra) Transmitir(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (l *libQueRegistra) Transmitir(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	l.anota("Transmitir", t)
 	return acbr.Result{Resposta: "[Envio]\nSucesso=1\n", XML: "<NFSe/>"}, nil
 }
 
-func (l *libQueRegistra) Emitir(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (l *libQueRegistra) Emitir(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	l.anota("Emitir", t)
 	return acbr.Result{Resposta: "[Envio]\nSucesso=1\n", XML: "<NFSe/>"}, nil
 }
 
-func (l *libQueRegistra) SubstituirNFSe(t acbr.Sessao, _ string, _ acbr.SubstituicaoNFSe) (acbr.Result, error) {
+func (l *libQueRegistra) SubstituirNFSe(_ context.Context, t acbr.Sessao, _ string, _ acbr.SubstituicaoNFSe) (acbr.Result, error) {
 	l.anota("SubstituirNFSe", t)
 	return acbr.Result{Resposta: "[Envio]\nSucesso=1\n", XML: "<NFSe/>"}, nil
 }
 
-func (l *libQueRegistra) EnviarEvento(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (l *libQueRegistra) EnviarEvento(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	l.anota("EnviarEvento", t)
 	return acbr.Result{Resposta: "[Evento]\nSucesso=1\n"}, nil
 }
 
-func (l *libQueRegistra) Cancelar(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (l *libQueRegistra) Cancelar(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	l.anota("Cancelar", t)
 	return acbr.Result{Resposta: "[Cancelamento]\nSucesso=1\n"}, nil
 }
 
-func (l *libQueRegistra) Consultar(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (l *libQueRegistra) Consultar(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	l.anota("Consultar", t)
 	return acbr.Result{Resposta: "ok"}, nil
 }
 
 // A DPS não é achada: o caminho que importa é o que percorre os dois sistemas.
-func (l *libQueRegistra) ConsultarDPSPorChave(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (l *libQueRegistra) ConsultarDPSPorChave(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	l.anota("ConsultarDPSPorChave", t)
 	return acbr.Result{Resposta: "ok"}, nil
 }
 
-func (l *libQueRegistra) ConsultarPorNumero(t acbr.Sessao, _ string, _ int) (acbr.Result, error) {
+func (l *libQueRegistra) ConsultarPorNumero(_ context.Context, t acbr.Sessao, _ string, _ int) (acbr.Result, error) {
 	l.anota("ConsultarPorNumero", t)
 	return acbr.Result{Resposta: "ok"}, nil
 }
 
-func (l *libQueRegistra) ConsultarDFe(t acbr.Sessao, _ string, _ int) (acbr.Result, error) {
+func (l *libQueRegistra) ConsultarDFe(_ context.Context, t acbr.Sessao, _ string, _ int) (acbr.Result, error) {
 	l.anota("ConsultarDFe", t)
 	return acbr.Result{Resposta: "ok"}, nil
 }
 
-func (l *libQueRegistra) ObterPDF(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (l *libQueRegistra) ObterPDF(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	l.anota("ObterPDF", t)
 	return acbr.Result{PDF: []byte("%PDF")}, nil
 }
 
-func (l *libQueRegistra) RenderizarPDF(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (l *libQueRegistra) RenderizarPDF(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	l.anota("RenderizarPDF", t)
 	return acbr.Result{PDF: []byte("%PDF")}, nil
 }

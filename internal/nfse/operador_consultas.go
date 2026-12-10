@@ -21,7 +21,7 @@ func (o *Operador) Consultar(ctx context.Context, p PedidoConsulta) (RespostaCon
 	if strings.TrimSpace(p.Chave) == "" {
 		return RespostaConsulta{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio", "chave é obrigatória")
 	}
-	res, err := o.lib.Consultar(t, p.Chave)
+	res, err := o.lib.Consultar(ctx, t, p.Chave)
 	return o.respostaDaConsulta(ctx, t, p.Municipio, res, err)
 }
 
@@ -47,12 +47,12 @@ func (o *Operador) ConsultarDPS(ctx context.Context, p PedidoConsulta) (Resposta
 	rotas := rota.RotasDaConsultaDPS()
 	for _, rt := range rotas[:len(rotas)-1] {
 		tn := o.sessaoDoEmitente(p.Emitente, rt.Sessao, p.Ambiente, p.Certificado, p.Credenciais)
-		if res, err := o.lib.ConsultarDPSPorChave(tn, chave); err == nil && reChaveNaResposta.MatchString(res.Resposta) {
+		if res, err := o.lib.ConsultarDPSPorChave(ctx, tn, chave); err == nil && reChaveNaResposta.MatchString(res.Resposta) {
 			registrarRota(ctx, rt, p.Ambiente)
 			return o.respostaDaConsulta(ctx, tn, rt.Sessao, res, nil)
 		}
 	}
-	res, err := o.lib.ConsultarDPSPorChave(t, chave)
+	res, err := o.lib.ConsultarDPSPorChave(ctx, t, chave)
 	return o.respostaDaConsulta(ctx, t, p.Municipio, res, err)
 }
 
@@ -73,21 +73,21 @@ func (o *Operador) ConsultarPorTipo(ctx context.Context, tipo string, p PedidoCo
 		if p.Numero == "" {
 			return RespostaConsulta{}, obrigatorio("numero é obrigatório")
 		}
-		res, err = o.lib.ConsultarPorNumero(t, p.Numero, pagina)
+		res, err = o.lib.ConsultarPorNumero(ctx, t, p.Numero, pagina)
 	case "faixa":
 		if p.Numero == "" || p.NumeroFinal == "" {
 			return RespostaConsulta{}, obrigatorio("numero e numero_final são obrigatórios")
 		}
-		res, err = o.lib.ConsultarPorFaixa(t, p.Numero, p.NumeroFinal, pagina)
+		res, err = o.lib.ConsultarPorFaixa(ctx, t, p.Numero, p.NumeroFinal, pagina)
 	case "rps":
 		if p.Numero == "" {
 			return RespostaConsulta{}, obrigatorio("numero (do RPS) é obrigatório")
 		}
-		res, err = o.lib.ConsultarPorRps(t, p.Numero, p.Serie, p.Tipo, p.CodigoVerificacao)
+		res, err = o.lib.ConsultarPorRps(ctx, t, p.Numero, p.Serie, p.Tipo, p.CodigoVerificacao)
 	case "situacao":
-		res, err = o.lib.ConsultarSituacao(t, p.Protocolo, p.NumeroLote)
+		res, err = o.lib.ConsultarSituacao(ctx, t, p.Protocolo, p.NumeroLote)
 	case "lote-rps":
-		res, err = o.lib.ConsultarLoteRps(t, p.Protocolo, p.NumeroLote)
+		res, err = o.lib.ConsultarLoteRps(ctx, t, p.Protocolo, p.NumeroLote)
 	default:
 		return RespostaConsulta{}, httpx.NovoErro(http.StatusNotFound, "consulta_desconhecida",
 			"consulta '"+tipo+"' não existe; use numero, faixa, rps, situacao ou lote-rps")
@@ -119,14 +119,14 @@ func (o *Operador) Distribuicao(ctx context.Context, p PedidoConsulta) (Resposta
 	if ok {
 		registrarRota(ctx, rota, p.Ambiente)
 		t := o.sessaoDoEmitente(p.Emitente, rota.Sessao, p.Ambiente, p.Certificado, p.Credenciais)
-		res, err := o.lib.ConsultarDFe(t, cnpjConsulta(p.Emitente, rota.Sessao), p.NSU)
+		res, err := o.lib.ConsultarDFe(ctx, t, cnpjConsulta(p.Emitente, rota.Sessao), p.NSU)
 		if err != nil || !OperacaoNaoSuportada(res.Resposta) {
 			return o.respostaDaDistribuicao(ctx, t, rota.Sessao, res, err)
 		}
 	}
 	registrarRota(ctx, rota.nacional(motivoDistribuicao), p.Ambiente)
 	t := o.sessaoDoEmitente(p.Emitente, SessaoNacional, p.Ambiente, p.Certificado, Credenciais{})
-	res, err := o.lib.ConsultarDFe(t, cnpjConsulta(p.Emitente, SessaoNacional), p.NSU)
+	res, err := o.lib.ConsultarDFe(ctx, t, cnpjConsulta(p.Emitente, SessaoNacional), p.NSU)
 	return o.respostaDaDistribuicao(ctx, t, SessaoNacional, res, err)
 }
 

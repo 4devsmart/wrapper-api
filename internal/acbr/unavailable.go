@@ -1,5 +1,7 @@
 package acbr
 
+import "context"
+
 // indisponivel é uma implementação de NFSeServico (e, portanto, de Servico) que
 // reporta a lib nativa indisponível. Usada pelos stubs (build sem -tags acbrlib).
 type indisponivel struct{}
@@ -9,50 +11,60 @@ type indisponivel struct{}
 // construção em newServicos (acbr_cgo.go).
 var _ NFSeServico = indisponivel{}
 
-func (indisponivel) Backend() string                          { return "stub" }
-func (indisponivel) Version() (string, error)                 { return "", ErrUnavailable }
-func (indisponivel) Emitir(Sessao, string) (Result, error)    { return Result{}, ErrUnavailable }
-func (indisponivel) MontarXML(Sessao, string) (Result, error) { return Result{}, ErrUnavailable }
-func (indisponivel) ValidarRegras(Sessao, string) (Result, error) {
+func (indisponivel) Backend() string                           { return "stub" }
+func (indisponivel) Version(_ context.Context) (string, error) { return "", ErrUnavailable }
+func (indisponivel) Emitir(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) Transmitir(Sessao, string) (Result, error) {
+func (indisponivel) MontarXML(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) Consultar(Sessao, string) (Result, error) { return Result{}, ErrUnavailable }
-func (indisponivel) Cancelar(Sessao, string) (Result, error)  { return Result{}, ErrUnavailable }
-func (indisponivel) ObterPDF(Sessao, string) (Result, error)  { return Result{}, ErrUnavailable }
-func (indisponivel) RenderizarPDF(Sessao, string) (Result, error) {
+func (indisponivel) ValidarRegras(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) EnviarEvento(Sessao, string) (Result, error) {
+func (indisponivel) Transmitir(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) SubstituirNFSe(Sessao, string, SubstituicaoNFSe) (Result, error) {
+func (indisponivel) Consultar(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) InformacoesProvedor(Sessao) (Result, error) {
+func (indisponivel) Cancelar(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) ConsultarDFe(Sessao, string, int) (Result, error) {
+func (indisponivel) ObterPDF(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) ConsultarDPSPorChave(Sessao, string) (Result, error) {
+func (indisponivel) RenderizarPDF(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) ConsultarPorNumero(Sessao, string, int) (Result, error) {
+func (indisponivel) EnviarEvento(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) ConsultarPorFaixa(Sessao, string, string, int) (Result, error) {
+func (indisponivel) SubstituirNFSe(context.Context, Sessao, string, SubstituicaoNFSe) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) ConsultarPorRps(Sessao, string, string, string, string) (Result, error) {
+func (indisponivel) InformacoesProvedor(context.Context, Sessao) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) ConsultarSituacao(Sessao, string, string) (Result, error) {
+func (indisponivel) ConsultarDFe(context.Context, Sessao, string, int) (Result, error) {
 	return Result{}, ErrUnavailable
 }
-func (indisponivel) ConsultarLoteRps(Sessao, string, string) (Result, error) {
+func (indisponivel) ConsultarDPSPorChave(context.Context, Sessao, string) (Result, error) {
+	return Result{}, ErrUnavailable
+}
+func (indisponivel) ConsultarPorNumero(context.Context, Sessao, string, int) (Result, error) {
+	return Result{}, ErrUnavailable
+}
+func (indisponivel) ConsultarPorFaixa(context.Context, Sessao, string, string, int) (Result, error) {
+	return Result{}, ErrUnavailable
+}
+func (indisponivel) ConsultarPorRps(context.Context, Sessao, string, string, string, string) (Result, error) {
+	return Result{}, ErrUnavailable
+}
+func (indisponivel) ConsultarSituacao(context.Context, Sessao, string, string) (Result, error) {
+	return Result{}, ErrUnavailable
+}
+func (indisponivel) ConsultarLoteRps(context.Context, Sessao, string, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
 func (indisponivel) Close() error { return nil }

@@ -1,6 +1,7 @@
 package fiscal
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -20,11 +21,11 @@ type svcFake struct {
 	errValidar  error
 }
 
-func (f svcFake) MontarXML(acbr.Sessao, string) (acbr.Result, error) {
+func (f svcFake) MontarXML(context.Context, acbr.Sessao, string) (acbr.Result, error) {
 	return acbr.Result{XML: f.xml, Codigo: f.codigoMontar}, f.errMontar
 }
 
-func (f svcFake) ValidarRegras(acbr.Sessao, string) (acbr.Result, error) {
+func (f svcFake) ValidarRegras(context.Context, acbr.Sessao, string) (acbr.Result, error) {
 	return acbr.Result{Resposta: f.respValidar}, f.errValidar
 }
 
@@ -39,7 +40,7 @@ func TestMontar_FalhaNaValidacaoNaoViraOK(t *testing.T) {
 	falha := errors.New("worker fiscal caiu: " + acbr.ErrUnavailable.Error())
 	svc := svcFake{xml: "<DPS/>", errValidar: falha}
 
-	xml, val, _, err := Montar(svc, acbr.Sessao{}, "[ide]")
+	xml, val, _, err := Montar(context.Background(), svc, acbr.Sessao{}, "[ide]")
 	if err == nil {
 		t.Fatalf("falha na validação precisa subir; veio xml=%q val=%+v", xml, val)
 	}
@@ -57,7 +58,7 @@ func TestMontar_FalhaNaValidacaoNaoViraOK(t *testing.T) {
 func TestMontar_NaoSuportadoContinuaSendoRespostaValida(t *testing.T) {
 	svc := svcFake{xml: "<DPS/>", errValidar: acbr.ErrNaoSuportado}
 
-	xml, val, _, err := Montar(svc, acbr.Sessao{}, "[DPS]")
+	xml, val, _, err := Montar(context.Background(), svc, acbr.Sessao{}, "[DPS]")
 	if err != nil {
 		t.Fatalf("ErrNaoSuportado não é falha da geração: %v", err)
 	}
@@ -75,7 +76,7 @@ func TestMontar_NaoSuportadoContinuaSendoRespostaValida(t *testing.T) {
 func TestMontar_RejeicaoDeRegraDeNegocio(t *testing.T) {
 	svc := svcFake{xml: "<DPS/>", respValidar: "252 - Ambiente informado diverge\n"}
 
-	_, val, _, err := Montar(svc, acbr.Sessao{}, "[ide]")
+	_, val, _, err := Montar(context.Background(), svc, acbr.Sessao{}, "[ide]")
 	if err != nil {
 		t.Fatalf("rejeição de regra não é erro de infraestrutura: %v", err)
 	}
@@ -116,7 +117,7 @@ func TestErroDaLib_StatusPorSentinela(t *testing.T) {
 // sai o "detalhes" com o código de retorno).
 func TestMontar_FalhaNaMontagemSobeComOResultado(t *testing.T) {
 	svc := svcFake{codigoMontar: -10, errMontar: errors.New("NFSE_CarregarINI falhou")}
-	xml, val, res, err := Montar(svc, acbr.Sessao{}, "[ide]")
+	xml, val, res, err := Montar(context.Background(), svc, acbr.Sessao{}, "[ide]")
 	if err == nil {
 		t.Fatal("falha na montagem precisa subir")
 	}

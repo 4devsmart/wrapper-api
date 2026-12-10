@@ -1,6 +1,7 @@
 package nfse
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"maps"
@@ -51,7 +52,7 @@ type libFake struct {
 
 // ConsultarDFe responde como a lib responde por classe: no município marcado
 // em dfeNaoImplementado, o ERR_NAO_IMP que sai antes de qualquer byte.
-func (f *libFake) ConsultarDFe(t acbr.Sessao, cnpj string, nsu int) (acbr.Result, error) {
+func (f *libFake) ConsultarDFe(_ context.Context, t acbr.Sessao, cnpj string, nsu int) (acbr.Result, error) {
 	f.nsu, f.sessao = nsu, t
 	f.cnpjsDFe = append(f.cnpjsDFe, cnpj)
 	cmun := cfgDaSessao(t, "CodigoMunicipio")
@@ -62,17 +63,17 @@ func (f *libFake) ConsultarDFe(t acbr.Sessao, cnpj string, nsu int) (acbr.Result
 	return f.resConsulta, f.errDFe
 }
 
-func (f *libFake) ConsultarLoteRps(t acbr.Sessao, protocolo, _ string) (acbr.Result, error) {
+func (f *libFake) ConsultarLoteRps(_ context.Context, t acbr.Sessao, protocolo, _ string) (acbr.Result, error) {
 	f.protocoloLote, f.sessao = protocolo, t
 	return f.resLote, nil
 }
 
-func (f *libFake) Emitir(t acbr.Sessao, ini string) (acbr.Result, error) {
+func (f *libFake) Emitir(_ context.Context, t acbr.Sessao, ini string) (acbr.Result, error) {
 	f.iniEmitir, f.sessao = ini, t
 	return f.resTransmitir, nil
 }
 
-func (f *libFake) EnviarEvento(t acbr.Sessao, ini string) (acbr.Result, error) {
+func (f *libFake) EnviarEvento(_ context.Context, t acbr.Sessao, ini string) (acbr.Result, error) {
 	f.iniEvento, f.sessao = ini, t
 	return f.resEvento, nil
 }
@@ -80,57 +81,57 @@ func (f *libFake) EnviarEvento(t acbr.Sessao, ini string) (acbr.Result, error) {
 // InformacoesProvedor NÃO registra o sessao: ela é chamada DEPOIS da operação,
 // para enriquecer um erro, e sobrescrever f.sessao aqui apagaria a sessão que os
 // testes da operação conferem.
-func (f *libFake) InformacoesProvedor(acbr.Sessao) (acbr.Result, error) {
+func (f *libFake) InformacoesProvedor(context.Context, acbr.Sessao) (acbr.Result, error) {
 	return f.resProvedor, nil
 }
 
-func (f *libFake) MontarXML(t acbr.Sessao, ini string) (acbr.Result, error) {
+func (f *libFake) MontarXML(_ context.Context, t acbr.Sessao, ini string) (acbr.Result, error) {
 	f.iniMontar, f.sessao = ini, t
 	return f.resMontar, nil
 }
 
 // A lib NÃO expõe validação de regras para NFS-e. O fake reproduz isso: é a
 // diferença que a resposta precisa comunicar em vez de esconder.
-func (f *libFake) ValidarRegras(acbr.Sessao, string) (acbr.Result, error) {
+func (f *libFake) ValidarRegras(context.Context, acbr.Sessao, string) (acbr.Result, error) {
 	return acbr.Result{}, acbr.ErrNaoSuportado
 }
 
-func (f *libFake) Transmitir(t acbr.Sessao, xml string) (acbr.Result, error) {
+func (f *libFake) Transmitir(_ context.Context, t acbr.Sessao, xml string) (acbr.Result, error) {
 	f.xmlTransmitido, f.sessao = xml, t
 	return f.resTransmitir, f.errTransmitir
 }
 
-func (f *libFake) Cancelar(t acbr.Sessao, ini string) (acbr.Result, error) {
+func (f *libFake) Cancelar(_ context.Context, t acbr.Sessao, ini string) (acbr.Result, error) {
 	f.iniCancelar, f.sessao = ini, t
 	return f.resCancelar, nil
 }
 
-func (f *libFake) SubstituirNFSe(t acbr.Sessao, ini string, s acbr.SubstituicaoNFSe) (acbr.Result, error) {
+func (f *libFake) SubstituirNFSe(_ context.Context, t acbr.Sessao, ini string, s acbr.SubstituicaoNFSe) (acbr.Result, error) {
 	f.iniSubstituir, f.sub, f.sessao = ini, s, t
 	return f.resTransmitir, nil
 }
 
-func (f *libFake) ConsultarDPSPorChave(t acbr.Sessao, chave string) (acbr.Result, error) {
+func (f *libFake) ConsultarDPSPorChave(_ context.Context, t acbr.Sessao, chave string) (acbr.Result, error) {
 	f.chaveDPS, f.sessao = chave, t
 	return f.resConsulta, nil
 }
 
-func (f *libFake) Consultar(t acbr.Sessao, chave string) (acbr.Result, error) {
+func (f *libFake) Consultar(_ context.Context, t acbr.Sessao, chave string) (acbr.Result, error) {
 	f.chaveConsulta, f.sessao = chave, t
 	return f.resConsulta, nil
 }
 
-func (f *libFake) ObterPDF(t acbr.Sessao, chave string) (acbr.Result, error) {
+func (f *libFake) ObterPDF(_ context.Context, t acbr.Sessao, chave string) (acbr.Result, error) {
 	f.chavePDF, f.sessao = chave, t
 	return acbr.Result{PDF: []byte("%PDF-1.4")}, nil
 }
 
-func (f *libFake) RenderizarPDF(t acbr.Sessao, _ string) (acbr.Result, error) {
+func (f *libFake) RenderizarPDF(_ context.Context, t acbr.Sessao, _ string) (acbr.Result, error) {
 	f.sessao = t
 	return acbr.Result{PDF: []byte("%PDF-1.4 local")}, nil
 }
 
-func (f *libFake) ConsultarPorNumero(t acbr.Sessao, n string, pg int) (acbr.Result, error) {
+func (f *libFake) ConsultarPorNumero(_ context.Context, t acbr.Sessao, n string, pg int) (acbr.Result, error) {
 	f.sessao = t
 	return acbr.Result{Resposta: "numero=" + n + ";pagina=" + itoa(pg)}, nil
 }

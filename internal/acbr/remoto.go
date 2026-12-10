@@ -145,7 +145,11 @@ func (d *destino) saudavel(ctx context.Context) error {
 // transmitia com 5s de sobra: o documento saía, o prazo estourava no meio, e a
 // resposta virava indeterminada por culpa da fila. Desistir na fila é seguro, nada
 // saiu, então o prazo da chamada só começa com a vaga na mão.
-func (p *poolWorkers) chamar(pedido Pedido) (Resposta, error) {
+//
+// O ctx corta a espera na fila e a chamada. Cancelado na fila, nada saiu, e o
+// erro é ErrUnavailable; cancelado durante a chamada, vale o mesmo que o prazo
+// estourado: indeterminado, a não ser nos métodos locais.
+func (p *poolWorkers) chamar(ctx context.Context, pedido Pedido) (Resposta, error) {
 	fila := time.NewTimer(p.timeout)
 	defer fila.Stop()
 
@@ -166,9 +170,11 @@ func (p *poolWorkers) chamar(pedido Pedido) (Resposta, error) {
 		}()
 	case <-fila.C:
 		return Resposta{}, fmt.Errorf("nenhum worker fiscal livre em %s: %w", p.timeout, ErrUnavailable)
+	case <-ctx.Done():
+		return Resposta{}, fmt.Errorf("pedido cancelado na fila do worker fiscal (%w): %w", ctx.Err(), ErrUnavailable)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), p.timeout)
+	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 
 	corpo, err := json.Marshal(pedido)
@@ -244,13 +250,13 @@ func erroDeTransporte(d *destino, p Pedido, err error) (falhouNoDial bool, falha
 // --- implementação das interfaces -------------------------------------------
 
 // rpc executa um método no worker.
-func (r remoto) rpc(metodo string, t Sessao, a Args) (Resposta, error) {
-	return r.pool.chamar(Pedido{Servico: r.servico, Metodo: metodo, Sessao: t, Args: a})
+func (r remoto) rpc(ctx context.Context, metodo string, t Sessao, a Args) (Resposta, error) {
+	return r.pool.chamar(ctx, Pedido{Servico: r.servico, Metodo: metodo, Sessao: t, Args: a})
 }
 
 // chamar é o atalho para os métodos que devolvem (Result, error).
-func (r remoto) chamar(metodo string, t Sessao, a Args) (Result, error) {
-	resp, err := r.rpc(metodo, t, a)
+func (r remoto) chamar(ctx context.Context, metodo string, t Sessao, a Args) (Result, error) {
+	resp, err := r.rpc(ctx, metodo, t, a)
 	return resp.Result(), err
 }
 
@@ -262,87 +268,87 @@ func (remoto) Backend() string { return "worker" }
 func (r remoto) Saudavel(ctx context.Context) error { return r.pool.saudavel(ctx) }
 func (remoto) Close() error                         { return nil } // a conexão é por chamada; nada a liberar
 
-func (r remoto) Version() (string, error) {
-	resp, err := r.rpc("Version", Sessao{}, Args{})
+func (r remoto) Version(ctx context.Context) (string, error) {
+	resp, err := r.rpc(ctx, "Version", Sessao{}, Args{})
 	return resp.Versao, err
 }
 
 // Servico.
 
-func (r remoto) Emitir(t Sessao, ini string) (Result, error) {
-	return r.chamar("Emitir", t, Args{INI: ini})
+func (r remoto) Emitir(ctx context.Context, t Sessao, ini string) (Result, error) {
+	return r.chamar(ctx, "Emitir", t, Args{INI: ini})
 }
 
-func (r remoto) MontarXML(t Sessao, ini string) (Result, error) {
-	return r.chamar("MontarXML", t, Args{INI: ini})
+func (r remoto) MontarXML(ctx context.Context, t Sessao, ini string) (Result, error) {
+	return r.chamar(ctx, "MontarXML", t, Args{INI: ini})
 }
 
-func (r remoto) ValidarRegras(t Sessao, ini string) (Result, error) {
-	return r.chamar("ValidarRegras", t, Args{INI: ini})
+func (r remoto) ValidarRegras(ctx context.Context, t Sessao, ini string) (Result, error) {
+	return r.chamar(ctx, "ValidarRegras", t, Args{INI: ini})
 }
 
-func (r remoto) Transmitir(t Sessao, xml string) (Result, error) {
-	return r.chamar("Transmitir", t, Args{XML: xml})
+func (r remoto) Transmitir(ctx context.Context, t Sessao, xml string) (Result, error) {
+	return r.chamar(ctx, "Transmitir", t, Args{XML: xml})
 }
 
-func (r remoto) Consultar(t Sessao, chave string) (Result, error) {
-	return r.chamar("Consultar", t, Args{Chave: chave})
+func (r remoto) Consultar(ctx context.Context, t Sessao, chave string) (Result, error) {
+	return r.chamar(ctx, "Consultar", t, Args{Chave: chave})
 }
 
-func (r remoto) Cancelar(t Sessao, ini string) (Result, error) {
-	return r.chamar("Cancelar", t, Args{INI: ini})
+func (r remoto) Cancelar(ctx context.Context, t Sessao, ini string) (Result, error) {
+	return r.chamar(ctx, "Cancelar", t, Args{INI: ini})
 }
 
-func (r remoto) ObterPDF(t Sessao, chave string) (Result, error) {
-	return r.chamar("ObterPDF", t, Args{Chave: chave})
+func (r remoto) ObterPDF(ctx context.Context, t Sessao, chave string) (Result, error) {
+	return r.chamar(ctx, "ObterPDF", t, Args{Chave: chave})
 }
 
-func (r remoto) RenderizarPDF(t Sessao, xml string) (Result, error) {
-	return r.chamar("RenderizarPDF", t, Args{XML: xml})
+func (r remoto) RenderizarPDF(ctx context.Context, t Sessao, xml string) (Result, error) {
+	return r.chamar(ctx, "RenderizarPDF", t, Args{XML: xml})
 }
 
 // NFS-e.
 
-func (r remoto) SubstituirNFSe(t Sessao, iniNovaDPS string, sub SubstituicaoNFSe) (Result, error) {
-	return r.chamar("SubstituirNFSe", t, Args{INI: iniNovaDPS, Sub: &sub})
+func (r remoto) SubstituirNFSe(ctx context.Context, t Sessao, iniNovaDPS string, sub SubstituicaoNFSe) (Result, error) {
+	return r.chamar(ctx, "SubstituirNFSe", t, Args{INI: iniNovaDPS, Sub: &sub})
 }
 
 // InformacoesProvedor não leva argumento: o provedor sai do CodigoMunicipio que
 // já viaja na sessão.
-func (r remoto) InformacoesProvedor(t Sessao) (Result, error) {
-	return r.chamar("InformacoesProvedor", t, Args{})
+func (r remoto) InformacoesProvedor(ctx context.Context, t Sessao) (Result, error) {
+	return r.chamar(ctx, "InformacoesProvedor", t, Args{})
 }
 
-func (r remoto) ConsultarDFe(t Sessao, cnpj string, nsu int) (Result, error) {
-	return r.chamar("ConsultarDFe", t, Args{CNPJ: cnpj, NSU: nsu})
+func (r remoto) ConsultarDFe(ctx context.Context, t Sessao, cnpj string, nsu int) (Result, error) {
+	return r.chamar(ctx, "ConsultarDFe", t, Args{CNPJ: cnpj, NSU: nsu})
 }
 
-func (r remoto) ConsultarDPSPorChave(t Sessao, chaveDPS string) (Result, error) {
-	return r.chamar("ConsultarDPSPorChave", t, Args{Chave: chaveDPS})
+func (r remoto) ConsultarDPSPorChave(ctx context.Context, t Sessao, chaveDPS string) (Result, error) {
+	return r.chamar(ctx, "ConsultarDPSPorChave", t, Args{Chave: chaveDPS})
 }
 
-func (r remoto) ConsultarPorNumero(t Sessao, numero string, pagina int) (Result, error) {
-	return r.chamar("ConsultarPorNumero", t, Args{Numero: numero, Pagina: pagina})
+func (r remoto) ConsultarPorNumero(ctx context.Context, t Sessao, numero string, pagina int) (Result, error) {
+	return r.chamar(ctx, "ConsultarPorNumero", t, Args{Numero: numero, Pagina: pagina})
 }
 
-func (r remoto) ConsultarPorFaixa(t Sessao, inicial, final string, pagina int) (Result, error) {
-	return r.chamar("ConsultarPorFaixa", t, Args{Numero: inicial, NumeroFinal: final, Pagina: pagina})
+func (r remoto) ConsultarPorFaixa(ctx context.Context, t Sessao, inicial, final string, pagina int) (Result, error) {
+	return r.chamar(ctx, "ConsultarPorFaixa", t, Args{Numero: inicial, NumeroFinal: final, Pagina: pagina})
 }
 
-func (r remoto) ConsultarPorRps(t Sessao, numeroRps, serie, tipo, codVerificacao string) (Result, error) {
-	return r.chamar("ConsultarPorRps", t, Args{
+func (r remoto) ConsultarPorRps(ctx context.Context, t Sessao, numeroRps, serie, tipo, codVerificacao string) (Result, error) {
+	return r.chamar(ctx, "ConsultarPorRps", t, Args{
 		Numero: numeroRps, Serie: serie, Tipo: tipo, CodVerificacao: codVerificacao,
 	})
 }
 
-func (r remoto) ConsultarSituacao(t Sessao, protocolo, numLote string) (Result, error) {
-	return r.chamar("ConsultarSituacao", t, Args{Protocolo: protocolo, NumLote: numLote})
+func (r remoto) ConsultarSituacao(ctx context.Context, t Sessao, protocolo, numLote string) (Result, error) {
+	return r.chamar(ctx, "ConsultarSituacao", t, Args{Protocolo: protocolo, NumLote: numLote})
 }
 
-func (r remoto) ConsultarLoteRps(t Sessao, protocolo, numLote string) (Result, error) {
-	return r.chamar("ConsultarLoteRps", t, Args{Protocolo: protocolo, NumLote: numLote})
+func (r remoto) ConsultarLoteRps(ctx context.Context, t Sessao, protocolo, numLote string) (Result, error) {
+	return r.chamar(ctx, "ConsultarLoteRps", t, Args{Protocolo: protocolo, NumLote: numLote})
 }
 
-func (r remoto) EnviarEvento(t Sessao, ini string) (Result, error) {
-	return r.chamar("EnviarEvento", t, Args{INI: ini})
+func (r remoto) EnviarEvento(ctx context.Context, t Sessao, ini string) (Result, error) {
+	return r.chamar(ctx, "EnviarEvento", t, Args{INI: ini})
 }

@@ -74,7 +74,10 @@ func atenderCom[P, R any](w http.ResponseWriter, r *http.Request,
 		httpx.ResponderErro(w, err)
 		return
 	}
-	resp, err := op(r.Context(), p)
+	// WithoutCancel: o cliente que desconecta não interrompe a operação. Uma
+	// transmissão cortada no meio pode ter saído, e o desfecho ficaria
+	// indeterminado por escolha nossa.
+	resp, err := op(context.WithoutCancel(r.Context()), p)
 	if err != nil {
 		httpx.ResponderErro(w, err)
 		return
@@ -134,5 +137,5 @@ func (m *Modulo) handleConsultas(w http.ResponseWriter, r *http.Request) {
 // consulta de tabela.
 func (m *Modulo) handleMunicipio(w http.ResponseWriter, r *http.Request) {
 	codigo := r.PathValue("codigo")
-	httpx.JSON(w, http.StatusOK, m.svc.Municipio(codigo, r.URL.Query().Get("capacidades") == "1"))
+	httpx.JSON(w, http.StatusOK, m.svc.Municipio(context.WithoutCancel(r.Context()), codigo, r.URL.Query().Get("capacidades") == "1"))
 }

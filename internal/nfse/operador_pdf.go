@@ -62,7 +62,7 @@ func (o *Operador) pdfDoXML(ctx context.Context, p PedidoPDF) (acbr.Sessao, stri
 	cmun := rota.Sessao
 	t := fiscal.Sessao("", secaoACBr, "", fiscal.Certificado{})
 	t.Config = append(t.Config, acbr.ConfigKV{Section: secaoACBr, Key: "CodigoMunicipio", Value: cmun})
-	res, err := o.lib.RenderizarPDF(t, xml)
+	res, err := o.lib.RenderizarPDF(ctx, t, xml)
 	if err != nil {
 		return t, cmun, res, o.erroDaLib(ctx, res, err)
 	}
@@ -86,7 +86,7 @@ func (o *Operador) pdfDaChave(ctx context.Context, p PedidoPDF) (acbr.Sessao, st
 	registrarRota(ctx, rota, p.Ambiente)
 	cmun := rota.Sessao
 	t := o.sessaoDoEmitente(p.Emitente, cmun, p.Ambiente, p.Certificado, p.Credenciais)
-	res, err := o.lib.ObterPDF(t, p.Chave)
+	res, err := o.lib.ObterPDF(ctx, t, p.Chave)
 	if err != nil {
 		return t, cmun, res, o.erroDaLib(ctx, res, err)
 	}
@@ -96,7 +96,7 @@ func (o *Operador) pdfDaChave(ctx context.Context, p PedidoPDF) (acbr.Sessao, st
 // Municipio diz se o município é atendido, por qual provedor e em qual layout.
 // Com capacidades, pergunta à lib o que o provedor expõe e quais eventos desta
 // API funcionam ali.
-func (o *Operador) Municipio(codigo string, capacidades bool) map[string]any {
+func (o *Operador) Municipio(ctx context.Context, codigo string, capacidades bool) map[string]any {
 	codigo = fiscal.SoDigitos(codigo)
 	layout, ok := LayoutDoMunicipio(codigo)
 	corpo := map[string]any{
@@ -107,7 +107,7 @@ func (o *Operador) Municipio(codigo string, capacidades bool) map[string]any {
 	}
 	if ok && capacidades {
 		t := o.sessaoDoEmitente(Emitente{}, codigo, "", fiscal.Certificado{}, Credenciais{})
-		if c, lido := o.capacidades(t); lido {
+		if c, lido := o.capacidades(ctx, t); lido {
 			corpo["capacidades"] = c
 			corpo["operacoes"] = Operacoes(layout, c)
 		}

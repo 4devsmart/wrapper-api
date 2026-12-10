@@ -50,7 +50,7 @@ func (s *Operador) GerarXML(ctx context.Context, p DPSPedido) (RespostaXML, erro
 	layout := rota.Layout
 
 	t := s.sessao(cnpj, rota.Sessao, p.InfDPS.Prest.Pessoa, p.Ambiente, fiscal.Certificado{}, Credenciais{})
-	xml, val, res, err := fiscal.Montar(s.lib, t, ToINIDoLayout(layout, p))
+	xml, val, res, err := fiscal.Montar(ctx, s.lib, t, ToINIDoLayout(layout, p))
 	if err != nil {
 		return RespostaXML{}, s.erroDaLib(ctx, res, err)
 	}
@@ -105,7 +105,7 @@ func (s *Operador) Transmitir(ctx context.Context, p PedidoTransmissao) (Respost
 	registrarRota(ctx, rota, ambiente)
 	t := s.sessaoDoEmitente(p.Emitente, rota.Sessao, ambiente, p.Certificado, p.Credenciais)
 
-	res, err := s.lib.Transmitir(t, xml)
+	res, err := s.lib.Transmitir(ctx, t, xml)
 	if err != nil {
 		return RespostaTransmissao{}, s.erroDaLib(ctx, res, err)
 	}
@@ -140,7 +140,7 @@ func (s *Operador) ConsultarLote(ctx context.Context, p PedidoConsulta) (Respost
 		return RespostaTransmissao{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"protocolo (devolvido pela transmissão) é obrigatório")
 	}
-	res, err := s.lib.ConsultarLoteRps(t, p.Protocolo, p.NumeroLote)
+	res, err := s.lib.ConsultarLoteRps(ctx, t, p.Protocolo, p.NumeroLote)
 	if err != nil {
 		return RespostaTransmissao{}, s.erroDaLib(ctx, res, err)
 	}
@@ -281,7 +281,7 @@ func (s *Operador) naoSuportada(ctx context.Context, t acbr.Sessao, cmun, respos
 		det["provedor"] = provedor
 		alvo = "o provedor " + provedor
 	}
-	if c, ok := s.capacidades(t); ok {
+	if c, ok := s.capacidades(ctx, t); ok {
 		det["servicos_do_provedor"] = c.Servicos
 	}
 	return httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "operacao_nao_suportada",
@@ -292,8 +292,8 @@ func (s *Operador) naoSuportada(ctx context.Context, t acbr.Sessao, cmun, respos
 // capacidades pergunta à lib o que o provedor da sessão expõe. Best-effort: a
 // resposta só enriquece um erro que já vai ser devolvido, e falhar aqui não
 // pode trocar o erro real por outro.
-func (s *Operador) capacidades(t acbr.Sessao) (Capacidades, bool) {
-	res, err := s.lib.InformacoesProvedor(t)
+func (s *Operador) capacidades(ctx context.Context, t acbr.Sessao) (Capacidades, bool) {
+	res, err := s.lib.InformacoesProvedor(ctx, t)
 	if err != nil || strings.TrimSpace(res.Resposta) == "" {
 		return Capacidades{}, false
 	}

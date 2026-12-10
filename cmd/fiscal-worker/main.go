@@ -52,10 +52,10 @@ func run() error {
 		nome string
 		sv   interface {
 			Backend() string
-			Version() (string, error)
+			Version(ctx context.Context) (string, error)
 		}
 	}{{"NFSe", svc.NFSe}} {
-		if v, err := b.sv.Version(); err != nil {
+		if v, err := b.sv.Version(context.Background()); err != nil {
 			slog.Warn("lib fiscal indisponível", "servico", b.nome, "backend", b.sv.Backend(), "err", err)
 		} else {
 			slog.Info("binding carregado", "servico", b.nome, "backend", b.sv.Backend(), "versao", v)
