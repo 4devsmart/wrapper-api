@@ -120,11 +120,13 @@ transmitir: falhou ali, nada saiu.
 
 O que existe: gerar (`/v1/nfe/xml`), transmitir, consultar pela chave ou pelo
 XML, cancelar (`/v1/nfe/eventos/cancelamento`), a carta de correção
-(`/v1/nfe/eventos/carta-correcao`) e o status do webservice da UF. O que ainda
-**não** existe:
+(`/v1/nfe/eventos/carta-correcao`), inutilizar numeração
+(`/v1/nfe/inutilizacao`), o DANFE (`/v1/nfe/pdf`) e o status do webservice da
+UF. O que ainda **não** existe:
 
 - **Cancelamento por substituição** (o da NFC-e).
-- **Inutilização de numeração e DANFE.** O PDF da NF-e não sai pela API.
+- **DANFE personalizado.** O DANFE sai no leiaute padrão da lib, retrato e sem
+  logotipo.
 - **Distribuição DF-e e manifestação do destinatário.**
 - **Contingência.** Só a emissão normal (`tpEmis=1`): SVC, EPEC e FS-DA não.
 - **Lote assíncrono.** O envio é síncrono. Se a SEFAZ só receber o lote (cStat
@@ -151,8 +153,9 @@ cada carta substitui a anterior. Sequência repetida volta 573.
 **O que foi exercitado contra a SEFAZ:** status, transmissão, as duas consultas
 o cancelamento e a CC-e, em homologação no DF: a transmissão com rejeição por
 IE (cStat 209), o cancelamento e a CC-e com rejeição por chave inexistente
-(494). Uma nota **autorizada** ainda não passou por este serviço, nem um evento
-registrado: o nfeProc e o procEventoNFe estão cobertos por teste, não por uma
+(494). A inutilização foi aceita de verdade (102, e 563 na repetição, ambos com
+o procInutNFe), e o DANFE foi gerado pela lib na imagem. Uma nota **autorizada**
+ainda não passou por este serviço, nem um evento registrado: o nfeProc e o procEventoNFe estão cobertos por teste, não por uma
 autorização de verdade. Transmita e cancele em homologação antes de produção.
 
 **Campos usados por nenhum dos exemplos testados contra a lib real**, a

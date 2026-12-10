@@ -127,3 +127,56 @@ type RespostaEvento struct {
 	// é ele que se guarda junto com o nfeProc. Só vem no evento registrado.
 	XMLBase64 string `json:"xml_b64,omitempty"`
 }
+
+// PedidoInutilizacao inutiliza uma faixa de numeração da NF-e que não foi nem
+// será usada: um salto na sequência que precisa ser declarado à SEFAZ.
+type PedidoInutilizacao struct {
+	// UF do emitente: escolhe a SEFAZ.
+	UF string `json:"uf"`
+	// Emitente é o CNPJ (ou CPF) de quem inutiliza, o mesmo do certificado.
+	Emitente string `json:"emitente"`
+	Serie    int    `json:"serie"`
+	// NumeroInicial e NumeroFinal fecham a faixa; um número só é a faixa de um.
+	NumeroInicial int `json:"numero_inicial"`
+	NumeroFinal   int `json:"numero_final"`
+	// Ano da numeração, com 4 dígitos. Vazio é o ano corrente na UF.
+	Ano           int                `json:"ano,omitempty"`
+	Justificativa string             `json:"justificativa"`
+	Ambiente      string             `json:"ambiente,omitempty"`
+	Certificado   fiscal.Certificado `json:"certificado"`
+}
+
+// RespostaInutilizacao é o desfecho da inutilização na SEFAZ.
+type RespostaInutilizacao struct {
+	UF            string `json:"uf"`
+	Serie         int    `json:"serie"`
+	NumeroInicial int    `json:"numero_inicial"`
+	NumeroFinal   int    `json:"numero_final"`
+	Ano           int    `json:"ano"`
+	// Status é inutilizado ou rejeitado.
+	Status          string `json:"status"`
+	CStat           int    `json:"cstat,omitempty"`
+	Motivo          string `json:"motivo,omitempty"`
+	Protocolo       string `json:"protocolo,omitempty"`
+	DataRecebimento string `json:"data_recebimento,omitempty"`
+	// XMLBase64 é o procInutNFe (o pedido assinado com o retorno): guarde-o
+	// como prova da inutilização. Só vem na faixa inutilizada.
+	XMLBase64 string `json:"xml_b64,omitempty"`
+}
+
+// PedidoPDF pede o DANFE de uma NF-e. É render local, sem SEFAZ e sem
+// certificado.
+type PedidoPDF struct {
+	// XMLBase64 é o nfeProc que a transmissão ou a consulta devolveu. O XML da
+	// geração, sem protocolo, também é aceito, para conferência: o DANFE dele
+	// não acompanha mercadoria.
+	XMLBase64 string `json:"xml_b64"`
+}
+
+// RespostaPDF é o DANFE em PDF.
+type RespostaPDF struct {
+	PDFBase64 string `json:"pdf_b64"`
+	// Protocolado diz se o XML tinha o protocolo de autorização. Sem ele, o
+	// DANFE é só conferência.
+	Protocolado bool `json:"protocolado"`
+}

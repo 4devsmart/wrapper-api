@@ -12,8 +12,8 @@ info:
     |---|---|
     | traduzir seu JSON em XML fiscal e assinar | decidir o que preencher. CFOP, CST, alíquota e valores são seus |
     | transmitir e devolver o retorno protocolado | controlar numeração e série, ou impedir duplicidade |
-    | enviar eventos: cancelamento e substituição da NFS-e, cancelamento e CC-e da NF-e | inutilizar numeração ou gerar o DANFE da NF-e (ainda) |
-    | gerar o DANFSE a partir do XML | guardar o certificado. Ele vai na requisição |
+    | enviar eventos: cancelamento e substituição da NFS-e, cancelamento e CC-e da NF-e | distribuição DF-e e manifestação da NF-e (ainda) |
+    | gerar o DANFSE e o DANFE a partir do XML | guardar o certificado. Ele vai na requisição |
     | | fila, retry, agendamento ou histórico |
 
     **Roda como serviço Docker dentro da sua stack**: dois containers no seu
@@ -876,6 +876,65 @@ paths:
         "502": { $ref: "#/components/responses/Erro502" }
         "503": { $ref: "#/components/responses/Erro503" }
 
+  /v1/nfe/inutilizacao:
+    post:
+      tags: [nfe]
+      summary: Inutiliza uma faixa de numeração da NF-e
+      description: |
+        Declara à SEFAZ da UF que uma faixa de números da série não foi nem
+        será usada. Faixa de um número é `numero_inicial` igual ao
+        `numero_final`. O ano é o da numeração; vazio é o corrente na UF.
+
+        Inutilizada é 200 com o procInutNFe, que se guarda como prova; 563 diz
+        que a faixa já estava inutilizada e também volta 200. Rejeitada é 422
+        com `cstat` e `motivo` (241 é número já usado). `502
+        desfecho_indeterminado` significa que o pedido pode ter chegado:
+        repetir é seguro, porque a faixa já inutilizada volta 563.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoInutilizacaoNFe" }
+      responses:
+        "200":
+          description: Faixa inutilizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaInutilizacaoNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "422":
+          description: Inutilização rejeitada pela SEFAZ
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaInutilizacaoNFe" }
+        "502": { $ref: "#/components/responses/Erro502" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
+  /v1/nfe/pdf:
+    post:
+      tags: [nfe]
+      summary: DANFE da NF-e
+      description: |
+        Gera o DANFE em PDF a partir do XML. É render local: não fala com a
+        SEFAZ e não pede certificado. Use o nfeProc que a transmissão ou a
+        consulta devolveu; o XML da geração também é aceito, para conferência,
+        e a resposta diz `protocolado: false`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoPDFNFe" }
+      responses:
+        "200":
+          description: DANFE gerado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaPDFNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "422": { $ref: "#/components/responses/Erro422" }
+        "502": { $ref: "#/components/responses/Erro502" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
 components:
   securitySchemes:
     bearer:
@@ -1011,6 +1070,51 @@ components:
         tempo_medio_s: { type: integer, description: "Tempo médio de resposta do serviço, em segundos." }
         data_retorno: { type: string, description: "Previsão de retorno, quando o serviço está paralisado." }
         observacao: { type: string, description: "Observação da SEFAZ sobre o serviço." }
+
+    PedidoInutilizacaoNFe:
+      type: object
+      description: "Inutilização de uma faixa de numeração da NF-e 55."
+      required: [uf, emitente, serie, numero_inicial, numero_final, justificativa, certificado]
+      properties:
+        uf: { type: string, description: "Sigla da UF do emitente: escolhe a SEFAZ." }
+        emitente: { type: string, description: "CNPJ (inclusive o alfanumérico) ou CPF do emitente, o mesmo do certificado." }
+        serie: { type: integer, minimum: 0, maximum: 999, description: "Série da numeração." }
+        numero_inicial: { type: integer, minimum: 1, maximum: 999999999, description: "Primeiro número da faixa." }
+        numero_final: { type: integer, minimum: 1, maximum: 999999999, description: "Último número da faixa, igual ao inicial para um número só." }
+        ano: { type: integer, description: "Ano da numeração, com 4 dígitos. Vazio é o ano corrente na UF." }
+        justificativa: { type: string, minLength: 15, maxLength: 255, description: "Motivo da inutilização, em Latin-1." }
+        ambiente: { $ref: "#/components/schemas/Ambiente" }
+        certificado: { $ref: "#/components/schemas/Certificado" }
+
+    RespostaInutilizacaoNFe:
+      type: object
+      description: "Desfecho da inutilização na SEFAZ."
+      properties:
+        uf: { type: string, description: "UF da SEFAZ que respondeu." }
+        serie: { type: integer, description: "Série da faixa." }
+        numero_inicial: { type: integer, description: "Primeiro número da faixa." }
+        numero_final: { type: integer, description: "Último número da faixa." }
+        ano: { type: integer, description: "Ano da numeração." }
+        status: { type: string, enum: [inutilizado, rejeitado], description: "inutilizado com cStat 102, ou 563 quando a faixa já estava." }
+        cstat: { type: integer, description: "cStat da SEFAZ." }
+        motivo: { type: string, description: "Descrição do cStat, como a SEFAZ devolveu." }
+        protocolo: { type: string, description: "nProt da inutilização." }
+        data_recebimento: { type: string, description: "Data e hora em que a SEFAZ recebeu o pedido." }
+        xml_b64: { type: string, format: byte, description: "O procInutNFe: o pedido assinado com o retorno. Só na faixa inutilizada; guarde como prova." }
+
+    PedidoPDFNFe:
+      type: object
+      description: "Pedido do DANFE. Render local, sem certificado."
+      required: [xml_b64]
+      properties:
+        xml_b64: { type: string, format: byte, description: "O nfeProc da transmissão ou da consulta; o XML da geração serve para conferência." }
+
+    RespostaPDFNFe:
+      type: object
+      description: "O DANFE em PDF."
+      properties:
+        pdf_b64: { type: string, format: byte, description: "O PDF do DANFE." }
+        protocolado: { type: boolean, description: "true quando o XML tinha o protocolo de autorização. Sem ele, o DANFE é só conferência." }
 
     PedidoCartaCorrecaoNFe:
       type: object
