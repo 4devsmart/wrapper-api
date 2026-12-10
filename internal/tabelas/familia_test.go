@@ -100,7 +100,7 @@ func TestLayoutPorMunicipioSegueAAPIPropria(t *testing.T) {
 // pode deixar a quarta vazia.
 func TestColunaAPIPropriaBemFormada(t *testing.T) {
 	marcados := 0
-	for _, l := range strings.Split(municipiosProvedorTSV, "\n") {
+	for l := range strings.SplitSeq(municipiosProvedorTSV, "\n") {
 		c := strings.Split(l, "\t")
 		if len(c) < 4 {
 			continue
@@ -125,7 +125,7 @@ func TestColunaAPIPropriaBemFormada(t *testing.T) {
 // não tem sexta coluna, e Caxias do Sul precisa estar marcada: se não estiver,
 // a coluna sumiu ou o leitor parou de lê-la.
 func TestColunaDistribuicaoPropriaBemFormada(t *testing.T) {
-	for _, l := range strings.Split(municipiosProvedorTSV, "\n") {
+	for l := range strings.SplitSeq(municipiosProvedorTSV, "\n") {
 		c := strings.Split(l, "\t")
 		if len(c) > 5 {
 			t.Errorf("coluna a mais em %q", l)

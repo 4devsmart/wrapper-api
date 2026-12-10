@@ -71,7 +71,7 @@ func TestEnvExampleNaoOmiteNemInventa(t *testing.T) {
 func TestTodoCampoDeConfigTemConsumidor(t *testing.T) {
 	fontes := fontesForaDaqui(t)
 
-	for _, campo := range camposDe(reflect.TypeOf(Config{}), reflect.TypeOf(ACBr{})) {
+	for _, campo := range camposDe(reflect.TypeFor[Config](), reflect.TypeFor[ACBr]()) {
 		if !strings.Contains(fontes, "."+campo) {
 			t.Errorf("Config.%s é preenchido no boot e ninguém consome: "+
 				"a variável de ambiente promete um comportamento que não existe", campo)

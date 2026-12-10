@@ -8,6 +8,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -133,7 +134,7 @@ func (a ACBr) PrazoDeEncerramento() time.Duration {
 // produção de subir pelo compose.
 func (c Config) ExigirToken() error {
 	if c.EmProducao() && c.AuthToken == "" {
-		return fmt.Errorf("produção exige API_TOKEN: sem ele a API aceita qualquer chamador")
+		return errors.New("produção exige API_TOKEN: sem ele a API aceita qualquer chamador")
 	}
 	return nil
 }
@@ -174,12 +175,12 @@ func Load() (Config, error) {
 		}
 	}
 	if cfg.MaxBodyBytes <= 0 {
-		return Config{}, fmt.Errorf("MAX_BODY_BYTES deve ser positivo")
+		return Config{}, errors.New("MAX_BODY_BYTES deve ser positivo")
 	}
 	// Zero é desligado, e é opção legítima atrás de um gateway que já limita.
 	// Negativo não é nada: é engano de quem quis desligar e digitou -1.
 	if cfg.APIRatePerMin < 0 {
-		return Config{}, fmt.Errorf("API_RATE_PER_MIN não pode ser negativo (0 desliga o limite)")
+		return Config{}, errors.New("API_RATE_PER_MIN não pode ser negativo (0 desliga o limite)")
 	}
 	return cfg, nil
 }
@@ -215,7 +216,7 @@ func envList(chave string) []string {
 		return nil
 	}
 	var out []string
-	for _, p := range strings.Split(bruto, ",") {
+	for p := range strings.SplitSeq(bruto, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			out = append(out, p)
 		}

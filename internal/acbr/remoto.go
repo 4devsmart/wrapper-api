@@ -74,7 +74,7 @@ func novoPool(cfg config.ACBr) *poolWorkers {
 	for _, addr := range cfg.Workers {
 		d := novoDestino(addr)
 		p.destinos = append(p.destinos, d)
-		for i := 0; i < slots; i++ {
+		for range slots {
 			p.livres <- d // o mesmo destino ocupa `slots` vagas
 		}
 	}

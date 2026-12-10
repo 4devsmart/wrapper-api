@@ -220,14 +220,12 @@ func TestPool_LimitaChamadasSimultaneas(t *testing.T) {
 	svc := clienteDe(t, workerDeTeste(t, f, 1), 1, 5*time.Second)
 
 	var wg sync.WaitGroup
-	for i := 0; i < 4; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 4 {
+		wg.Go(func() {
 			if _, err := svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]"); err != nil {
 				t.Errorf("Emitir concorrente falhou: %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 
@@ -271,7 +269,7 @@ func TestPool_WorkerMortoNaoRoubaAFila(t *testing.T) {
 	// Sequência de chamadas: a primeira pode cair no morto; as seguintes têm de
 	// encontrar o vivo, porque o morto fica de quarentena.
 	var indisponiveis int
-	for i := 0; i < 6; i++ {
+	for range 6 {
 		if _, err := svc.NFSe.Emitir(Sessao{}, "[DPS]"); err != nil {
 			if !errors.Is(err, ErrUnavailable) {
 				t.Fatalf("erro inesperado: %v", err)
@@ -295,13 +293,11 @@ func TestPool_EsperaNaFilaNaoEncurtaAChamada(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, err := svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]"); err != nil {
 				t.Errorf("Emitir falhou por ter esperado na fila: %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }
@@ -407,7 +403,7 @@ func TestReciclagemDesligadaPorPadrao(t *testing.T) {
 	defer ts.Close()
 	svc := clienteDe(t, ts.URL, 1, 5*time.Second)
 
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		if _, err := svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]"); err != nil {
 			t.Fatalf("chamada %d: %v", i, err)
 		}
@@ -429,11 +425,11 @@ func TestDespachoCobreTodasAsInterfaces(t *testing.T) {
 	locais := map[string]bool{"Backend": true, "Close": true}
 
 	casos := map[string]reflect.Type{
-		ServicoNFSe: reflect.TypeOf((*NFSeServico)(nil)).Elem(),
+		ServicoNFSe: reflect.TypeFor[NFSeServico](),
 	}
 	svc := servicosFake(&servicoFake{})
 	for servico, tipo := range casos {
-		for i := 0; i < tipo.NumMethod(); i++ {
+		for i := range tipo.NumMethod() {
 			metodo := tipo.Method(i).Name
 			if locais[metodo] {
 				continue

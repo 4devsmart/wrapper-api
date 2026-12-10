@@ -326,7 +326,7 @@ func TestCSSDaPaginaNaoAtropelaOSwagger(t *testing.T) {
 	if i < 0 || j < 0 {
 		t.Fatal("bloco <style> não encontrado")
 	}
-	for _, linha := range strings.Split(corpo[i:j], "\n") {
+	for linha := range strings.SplitSeq(corpo[i:j], "\n") {
 		linha = strings.TrimSpace(linha)
 		sel, _, tem := strings.Cut(linha, "{")
 		if !tem || strings.HasPrefix(linha, "/*") || strings.HasPrefix(linha, "*") {

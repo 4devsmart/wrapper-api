@@ -62,7 +62,7 @@ var (
 func carregarFamilias() {
 	famOnce.Do(func() {
 		famByProv = make(map[string]Familia)
-		for _, l := range strings.Split(provedorFamiliaTSV, "\n") {
+		for l := range strings.SplitSeq(provedorFamiliaTSV, "\n") {
 			l = strings.TrimRight(l, "\r")
 			if l == "" {
 				continue

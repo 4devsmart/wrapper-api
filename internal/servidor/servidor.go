@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"runtime/debug"
 	"sort"
@@ -210,9 +211,7 @@ func (s *Servidor) handlePing(w http.ResponseWriter, _ *http.Request) {
 // cliente descobre o contrato sem tentar a rota e tomar 404.
 func (s *Servidor) handleCapacidades(w http.ResponseWriter, _ *http.Request) {
 	mods := make(map[string][]string, len(s.capsJSON))
-	for k, v := range s.capsJSON {
-		mods[k] = v
-	}
+	maps.Copy(mods, s.capsJSON)
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"base":    Base,
 		"modulos": mods,
@@ -269,7 +268,7 @@ func igual(a, b string) bool {
 		return false
 	}
 	var d byte
-	for i := 0; i < len(a); i++ {
+	for i := range len(a) {
 		d |= a[i] ^ b[i]
 	}
 	return d == 0

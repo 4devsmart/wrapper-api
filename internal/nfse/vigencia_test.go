@@ -2,6 +2,7 @@ package nfse
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func TestVigencias_UmaLinhaBastaParaOutroMunicipio(t *testing.T) {
 	const competencia = "2027-01-01"
 	original := vigencias
 	t.Cleanup(func() { vigencias = original })
-	vigencias = append(vigencias[:len(vigencias):len(vigencias)], Vigencia{
+	vigencias = append(slices.Clip(vigencias), Vigencia{
 		Municipio: munAbrasf, OpSimpNac: opSimpNacMEEPP, Desde: competencia, Base: "teste",
 	})
 

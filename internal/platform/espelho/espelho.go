@@ -246,7 +246,7 @@ func SecoesEChaves(c Caso) map[string]map[string]bool {
 		alvo := c.Novo()
 		Preencher(alvo, passo, c.Grupos)
 		secao := ""
-		for _, linha := range strings.Split(c.Gerar(alvo), "\n") {
+		for linha := range strings.SplitSeq(c.Gerar(alvo), "\n") {
 			l := strings.TrimSpace(linha)
 			switch {
 			case l == "" || strings.HasPrefix(l, ";"):
@@ -395,7 +395,7 @@ func carregarTSV(t Reportador, arquivo string) []excecao {
 		return nil
 	}
 	var out []excecao
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		l = strings.TrimSpace(l)
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue

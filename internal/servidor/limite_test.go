@@ -292,9 +292,7 @@ func TestLimitador_ContaCertoSobConcorrencia(t *testing.T) {
 	passaram := 0
 	var wg sync.WaitGroup
 	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for range 100 {
 				if ok, _ := l.permitir("203.0.113.7"); ok {
 					mu.Lock()
@@ -302,7 +300,7 @@ func TestLimitador_ContaCertoSobConcorrencia(t *testing.T) {
 					mu.Unlock()
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

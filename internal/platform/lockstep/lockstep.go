@@ -231,7 +231,7 @@ func CarregarBaseline(caminho string) (map[string]bool, error) {
 		return nil, fmt.Errorf("baseline ausente: %w", err)
 	}
 	out := map[string]bool{}
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		l = strings.TrimSpace(l)
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue
@@ -239,7 +239,7 @@ func CarregarBaseline(caminho string) (map[string]bool, error) {
 		// Minúsculas: o INI do ACBr é case-insensitive, e o baseline foi escrito
 		// à mão ao longo do tempo, com "Valores/vTPrest" e "valores/vtprest"
 		// convivendo. Comparar sensível acusaria linha morta que não é.
-		if campo := strings.SplitN(l, "\t", 2)[0]; strings.Contains(campo, "/") {
+		if campo, _, _ := strings.Cut(l, "\t"); strings.Contains(campo, "/") {
 			out[strings.ToLower(campo)] = true
 		}
 	}

@@ -71,7 +71,7 @@ func TestTodoTipoComSegredoRedigeASiMesmo(t *testing.T) {
 			temLogValue[pacote+"."+m[1]] = true
 		}
 		for _, m := range reTipo.FindAllStringSubmatch(fonte, -1) {
-			for _, linha := range strings.Split(m[2], "\n") {
+			for linha := range strings.SplitSeq(m[2], "\n") {
 				// Fora a tag e o comentário: o que sobra é "Nome Tipo", e é só
 				// no nome que a detecção pode confiar.
 				decl, _, _ := strings.Cut(linha, "`")

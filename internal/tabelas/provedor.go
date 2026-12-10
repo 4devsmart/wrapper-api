@@ -48,7 +48,7 @@ func carregarNFSe() {
 		nfseVerByCod = make(map[string]string)
 		nfseAPIByCod = make(map[string]bool)
 		nfseDFeByCod = make(map[string]bool)
-		for _, l := range strings.Split(municipiosProvedorTSV, "\n") {
+		for l := range strings.SplitSeq(municipiosProvedorTSV, "\n") {
 			l = strings.TrimRight(l, "\r")
 			if l == "" {
 				continue

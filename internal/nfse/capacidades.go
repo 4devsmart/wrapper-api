@@ -81,7 +81,7 @@ func Operacoes(layout Layout, c Capacidades) map[string]bool {
 // campos quebra a lista "A|B|C|" da lib, descartando o vazio do separador final.
 func campos(val string) []string {
 	var out []string
-	for _, s := range strings.Split(val, "|") {
+	for s := range strings.SplitSeq(val, "|") {
 		if s = strings.TrimSpace(s); s != "" {
 			out = append(out, s)
 		}

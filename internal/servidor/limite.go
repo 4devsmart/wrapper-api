@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -181,15 +182,15 @@ func (s *Servidor) ipDoCliente(r *http.Request) string {
 func clienteNaCadeia(cabecalhos []string) string {
 	var cadeia []string
 	for _, c := range cabecalhos {
-		for _, p := range strings.Split(c, ",") {
+		for p := range strings.SplitSeq(c, ",") {
 			if p = strings.TrimSpace(p); p != "" {
 				cadeia = append(cadeia, p)
 			}
 		}
 	}
 	maisAEsquerda := ""
-	for i := len(cadeia) - 1; i >= 0; i-- {
-		ip, err := netip.ParseAddr(semPorta(cadeia[i]))
+	for _, c := range slices.Backward(cadeia) {
+		ip, err := netip.ParseAddr(semPorta(c))
 		if err != nil {
 			continue
 		}

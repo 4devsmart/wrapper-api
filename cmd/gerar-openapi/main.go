@@ -298,7 +298,7 @@ func normalizarPontuacao(doc string) string {
 		",.", ".", ":.", ".", ";.", ".", "/.", ".", "..", ".",
 		"()", "", "( )", "", "(,", "(", "(.", "",
 	)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		antes := doc
 		if doc = junta.Replace(doc); doc == antes {
 			break
@@ -343,7 +343,7 @@ func carregarEnums(pacotes []string) (map[string][]opcao, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, l := range strings.Split(string(b), "\n") {
+		for l := range strings.SplitSeq(string(b), "\n") {
 			l = strings.TrimRight(l, "\r")
 			if l == "" || strings.HasPrefix(l, "#") {
 				continue
@@ -375,7 +375,7 @@ func carregarGlossario(arquivo string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		l = strings.TrimRight(l, "\r")
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue
@@ -717,7 +717,7 @@ func nomeJSON(f *ast.Field) (nome string, omitir bool) {
 }
 
 func valorTag(tag, chave string) string {
-	for _, parte := range strings.Fields(tag) {
+	for parte := range strings.FieldsSeq(tag) {
 		if v, ok := strings.CutPrefix(parte, chave+":"); ok {
 			s, err := strconv.Unquote(v)
 			if err != nil {
@@ -801,12 +801,12 @@ func substituirBloco(arquivo, bloco string) error {
 		return err
 	}
 	texto := string(b)
-	i := strings.Index(texto, inicioBloco)
+	before, _, ok := strings.Cut(texto, inicioBloco)
 	j := strings.Index(texto, fimBloco)
-	if i < 0 || j < 0 {
+	if !ok || j < 0 {
 		return fmt.Errorf("marcadores do bloco gerado não encontrados em %s", arquivo)
 	}
-	novo := texto[:i] + bloco + texto[j+len(fimBloco)+1:]
+	novo := before + bloco + texto[j+len(fimBloco)+1:]
 	if novo == texto {
 		fmt.Println("openapi.yaml já está atualizado")
 		return nil

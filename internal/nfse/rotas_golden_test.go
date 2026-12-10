@@ -3,9 +3,10 @@ package nfse
 import (
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -101,7 +102,7 @@ func chaveDe(cmun, ambGer string) string {
 func dpsDe(cmun, dCompet string, opSimpNac int) string {
 	return `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse"><infDPS Id="DPS` + cmun + `"><tpAmb>2</tpAmb>` +
 		`<dCompet>` + dCompet + `</dCompet><cLocEmi>` + cmun + `</cLocEmi><prest><regTrib><opSimpNac>` +
-		fmt.Sprint(opSimpNac) + `</opSimpNac></regTrib></prest></infDPS></DPS>`
+		strconv.Itoa(opSimpNac) + `</opSimpNac></regTrib></prest></infDPS></DPS>`
 }
 
 var reProvedorDaResposta = regexp.MustCompile(`"provedor":"([^"]*)"`)
@@ -125,9 +126,7 @@ func TestGoldenRotas(t *testing.T) {
 		cred := map[string]any{"usuario": "u", "senha": "s", "token": "t"}
 		envelopeDe := func(extra map[string]any) map[string]any {
 			e := envelope(c, map[string]any{"credenciais": cred})
-			for k, v := range extra {
-				e[k] = v
-			}
+			maps.Copy(e, extra)
 			return e
 		}
 		pedido := func(dCompet string, op int) map[string]any {
@@ -189,7 +188,7 @@ func TestGoldenRotas(t *testing.T) {
 			if s := reProvedorDaResposta.FindStringSubmatch(rec.Body.String()); len(s) == 2 {
 				provedor = s[1]
 			}
-			linhas = append(linhas, strings.Join([]string{c, m.Provedor, cen.nome, fmt.Sprint(rec.Code),
+			linhas = append(linhas, strings.Join([]string{c, m.Provedor, cen.nome, strconv.Itoa(rec.Code),
 				provedor, strings.Join(lib.chamadas, " ")}, "\t"))
 		}
 	}

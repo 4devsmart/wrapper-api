@@ -169,7 +169,7 @@ type PedidoTransmissao struct {
 	Ambiente    string             `json:"ambiente,omitempty"`
 	Emitente    Emitente           `json:"emitente"`
 	Certificado fiscal.Certificado `json:"certificado"`
-	Credenciais Credenciais        `json:"credenciais,omitempty"`
+	Credenciais Credenciais        `json:"credenciais,omitzero"`
 }
 
 // Emitente identifica o prestador para a configuração da sessão. Sem cadastro
@@ -303,7 +303,7 @@ type PedidoEvento struct {
 	Ambiente    string             `json:"ambiente,omitempty"`
 	Emitente    Emitente           `json:"emitente"`
 	Certificado fiscal.Certificado `json:"certificado"`
-	Credenciais Credenciais        `json:"credenciais,omitempty"`
+	Credenciais Credenciais        `json:"credenciais,omitzero"`
 	Evento      json.RawMessage    `json:"evento,omitempty"`
 }
 
@@ -559,7 +559,7 @@ type PedidoConsulta struct {
 	Ambiente    string             `json:"ambiente,omitempty"`
 	Emitente    Emitente           `json:"emitente"`
 	Certificado fiscal.Certificado `json:"certificado"`
-	Credenciais Credenciais        `json:"credenciais,omitempty"`
+	Credenciais Credenciais        `json:"credenciais,omitzero"`
 	// Parâmetros das consultas específicas (POST /consultas/{tipo}).
 	Numero            string `json:"numero,omitempty"`
 	NumeroFinal       string `json:"numero_final,omitempty"`
@@ -827,9 +827,9 @@ type PedidoPDF struct {
 	XMLBase64   string             `json:"xml_b64,omitempty"`
 	Municipio   string             `json:"municipio,omitempty"`
 	Ambiente    string             `json:"ambiente,omitempty"`
-	Emitente    Emitente           `json:"emitente,omitempty"`
-	Certificado fiscal.Certificado `json:"certificado,omitempty"`
-	Credenciais Credenciais        `json:"credenciais,omitempty"`
+	Emitente    Emitente           `json:"emitente,omitzero"`
+	Certificado fiscal.Certificado `json:"certificado,omitzero"`
+	Credenciais Credenciais        `json:"credenciais,omitzero"`
 }
 
 func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {

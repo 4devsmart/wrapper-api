@@ -3,6 +3,7 @@ package nfse
 import (
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -225,9 +226,7 @@ func envelope(cmun string, extra map[string]any) map[string]any {
 		"certificado": certValido(),
 		"emitente":    map[string]any{"cnpj": "12345678000190", "inscricao_municipal": "9876", "razao_social": "ACME"},
 	}
-	for k, v := range extra {
-		c[k] = v
-	}
+	maps.Copy(c, extra)
 	return c
 }
 
@@ -1155,7 +1154,7 @@ func TestCancelamentoPadraoNacionalIgnoraOsCamposDoAbrasf(t *testing.T) {
 	// O dhEvento é o relógio: some da comparação para não falhar na virada do segundo.
 	semRelogio := func(ini string) string {
 		var linhas []string
-		for _, l := range strings.Split(ini, "\n") {
+		for l := range strings.SplitSeq(ini, "\n") {
 			if !strings.HasPrefix(l, "dhEvento=") {
 				linhas = append(linhas, l)
 			}

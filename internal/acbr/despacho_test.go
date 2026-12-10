@@ -121,7 +121,7 @@ func TestDespacho_CadaMetodoChegaComOsArgumentosCertos(t *testing.T) {
 		cliente any
 		iface   reflect.Type
 	}{
-		{ServicoNFSe, svc.NFSe, reflect.TypeOf((*NFSeServico)(nil)).Elem()},
+		{ServicoNFSe, svc.NFSe, reflect.TypeFor[NFSeServico]()},
 	}
 
 	conferidos := 0
@@ -138,7 +138,7 @@ func TestDespacho_CadaMetodoChegaComOsArgumentosCertos(t *testing.T) {
 				*e = espiao{}
 
 				saida := v.MethodByName(m.Name).Call(entradas)
-				if err, _ := saida[len(saida)-1].Interface().(error); err != nil {
+				if err, _ := reflect.TypeAssert[error](saida[len(saida)-1]); err != nil {
 					t.Fatalf("a chamada não chegou ao worker: %v", err)
 				}
 				// Nome errado no cliente vira "método desconhecido" no servidor,
@@ -173,7 +173,7 @@ func sentinelas(t *testing.T, tipo reflect.Type, sessao Sessao) ([]reflect.Value
 	var esperado []any
 	for i := range tipo.NumIn() {
 		in := tipo.In(i)
-		if in == reflect.TypeOf(Sessao{}) {
+		if in == reflect.TypeFor[Sessao]() {
 			entradas = append(entradas, reflect.ValueOf(sessao))
 			continue
 		}
@@ -187,7 +187,7 @@ func sentinelas(t *testing.T, tipo reflect.Type, sessao Sessao) ([]reflect.Value
 func sentinela(t *testing.T, tipo reflect.Type, pos int) reflect.Value {
 	t.Helper()
 	switch tipo {
-	case reflect.TypeOf(SubstituicaoNFSe{}):
+	case reflect.TypeFor[SubstituicaoNFSe]():
 		return reflect.ValueOf(SubstituicaoNFSe{
 			NumeroNFSe: "n-1", SerieNFSe: "s-2", CodigoCancelamento: "c-3",
 			MotivoCancelamento: "m-4", NumeroLote: "l-5", CodigoVerificacao: "v-6",
@@ -220,7 +220,7 @@ func sentinela(t *testing.T, tipo reflect.Type, pos int) reflect.Value {
 func TestMetodosLocais_TodosExistemNasInterfaces(t *testing.T) {
 	daInterface := map[string]bool{}
 	for _, tipo := range []reflect.Type{
-		reflect.TypeOf((*NFSeServico)(nil)).Elem(),
+		reflect.TypeFor[NFSeServico](),
 	} {
 		for i := range tipo.NumMethod() {
 			daInterface[tipo.Method(i).Name] = true
