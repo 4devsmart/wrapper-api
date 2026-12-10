@@ -75,6 +75,7 @@ type Args struct {
 
 	Sub  *SubstituicaoNFSe `json:"sub,omitempty"`  // SubstituirNFSe
 	Inut *InutilizacaoNFe  `json:"inut,omitempty"` // Inutilizar (NF-e)
+	Dist *DistribuicaoNFe  `json:"dist,omitempty"` // DistribuirDFe (NF-e)
 }
 
 // Resposta devolve o Result da chamada mais o erro, se houve. Result e erro NÃO

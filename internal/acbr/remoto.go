@@ -383,3 +383,7 @@ func (r remoto) ConsultarXML(ctx context.Context, t Sessao, xml string) (Result,
 func (r remoto) Inutilizar(ctx context.Context, t Sessao, inut InutilizacaoNFe) (Result, error) {
 	return r.chamar(ctx, "Inutilizar", t, Args{Inut: &inut})
 }
+
+func (r remoto) DistribuirDFe(ctx context.Context, t Sessao, dist DistribuicaoNFe) (Result, error) {
+	return r.chamar(ctx, "DistribuirDFe", t, Args{Dist: &dist})
+}

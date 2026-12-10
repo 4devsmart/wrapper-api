@@ -205,6 +205,41 @@ func (l *nfeLib) Inutilizar(_ context.Context, t Sessao, inut InutilizacaoNFe) (
 	})
 }
 
+// DistribuirDFe consulta a distribuição DF-e pelo último NSU, por um NSU ou
+// pela chave, conforme o campo preenchido.
+func (l *nfeLib) DistribuirDFe(_ context.Context, t Sessao, dist DistribuicaoNFe) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
+		doc, freeDoc := cstrFree(dist.CNPJCPF)
+		defer freeDoc()
+		uf := C.int(dist.CUFAutor)
+		var (
+			arg  string
+			call func(*C.char, *C.char, *C.int) C.int
+		)
+		switch {
+		case dist.Chave != "":
+			arg = dist.Chave
+			call = func(a, buf *C.char, size *C.int) C.int {
+				return C.NFE_DistribuicaoDFePorChave(h, uf, doc, a, buf, size)
+			}
+		case dist.NSU != "":
+			arg = dist.NSU
+			call = func(a, buf *C.char, size *C.int) C.int {
+				return C.NFE_DistribuicaoDFePorNSU(h, uf, doc, a, buf, size)
+			}
+		default:
+			arg = dist.UltNSU
+			call = func(a, buf *C.char, size *C.int) C.int {
+				return C.NFE_DistribuicaoDFePorUltNSU(h, uf, doc, a, buf, size)
+			}
+		}
+		a, freeArg := cstrFree(arg)
+		defer freeArg()
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int { return call(a, buf, size) })
+		return Result{Codigo: code, Resposta: resp}, nil
+	})
+}
+
 func (l *nfeLib) ObterPDF(context.Context, Sessao, string) (Result, error) {
 	return Result{}, ErrNaoSuportado
 }

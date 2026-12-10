@@ -110,6 +110,12 @@ func chamarNFe(ctx context.Context, sv NFeServico, p Pedido) (Resposta, bool) {
 			inut = *p.Args.Inut
 		}
 		return resposta(sv.Inutilizar(ctx, p.Sessao, inut)), true
+	case "DistribuirDFe":
+		var dist DistribuicaoNFe
+		if p.Args.Dist != nil {
+			dist = *p.Args.Dist
+		}
+		return resposta(sv.DistribuirDFe(ctx, p.Sessao, dist)), true
 	}
 	return Resposta{}, false
 }

@@ -202,6 +202,20 @@ type NFeServico interface {
 	// Inutilizar pede à SEFAZ que inutilize uma faixa de numeração não usada
 	// (NFE_Inutilizar). Transmite: a falha na chamada é indeterminada.
 	Inutilizar(ctx context.Context, t Sessao, inut InutilizacaoNFe) (Result, error)
+	// DistribuirDFe pede ao Ambiente Nacional os documentos em que o
+	// interessado aparece (NFE_DistribuicaoDFePor{UltNSU,NSU,Chave}). É
+	// leitura: repetir não muda nada na SEFAZ.
+	DistribuirDFe(ctx context.Context, t Sessao, dist DistribuicaoNFe) (Result, error)
+}
+
+// DistribuicaoNFe é o pedido da distribuição DF-e. Exatamente um entre
+// UltNSU, NSU e Chave escolhe a consulta; UltNSU "0" começa do início.
+type DistribuicaoNFe struct {
+	CUFAutor int
+	CNPJCPF  string
+	UltNSU   string
+	NSU      string
+	Chave    string
 }
 
 // InutilizacaoNFe é a faixa a inutilizar, como NFE_Inutilizar a recebe (evita

@@ -117,6 +117,9 @@ func (e *espiao) ConsultarXML(_ context.Context, t Sessao, xml string) (Result, 
 func (e *espiao) Inutilizar(_ context.Context, t Sessao, inut InutilizacaoNFe) (Result, error) {
 	return e.reg("Inutilizar", t, inut)
 }
+func (e *espiao) DistribuirDFe(_ context.Context, t Sessao, dist DistribuicaoNFe) (Result, error) {
+	return e.reg("DistribuirDFe", t, dist)
+}
 
 // --- o teste ----------------------------------------------------------------
 
@@ -217,6 +220,9 @@ func sentinela(t *testing.T, tipo reflect.Type, pos int) reflect.Value {
 		return reflect.ValueOf(InutilizacaoNFe{
 			CNPJCPF: "d-1", Justificativa: "j-2", Ano: 2026, Modelo: 55, Serie: 3, NumeroInicial: 4, NumeroFinal: 5,
 		})
+	}
+	if tipo == reflect.TypeFor[DistribuicaoNFe]() {
+		return reflect.ValueOf(DistribuicaoNFe{CUFAutor: 53, CNPJCPF: "d-1", UltNSU: "u-2", NSU: "n-3", Chave: "c-4"})
 	}
 	switch tipo.Kind() {
 	case reflect.String:

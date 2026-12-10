@@ -76,4 +76,7 @@ func (indisponivel) ConsultarXML(context.Context, Sessao, string) (Result, error
 func (indisponivel) Inutilizar(context.Context, Sessao, InutilizacaoNFe) (Result, error) {
 	return Result{}, ErrUnavailable
 }
+func (indisponivel) DistribuirDFe(context.Context, Sessao, DistribuicaoNFe) (Result, error) {
+	return Result{}, ErrUnavailable
+}
 func (indisponivel) Close() error { return nil }
