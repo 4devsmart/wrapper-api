@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -152,6 +153,29 @@ func TestOperacao_DesfechoIndeterminado(t *testing.T) {
 	conferirCampos(t, linhaDaOperacao(t, buf), map[string]any{
 		"desfecho": "desfecho_indeterminado", "http": float64(http.StatusBadGateway),
 	})
+}
+
+// Toda recusa deixa o código na linha, inclusive as que acontecem antes de a
+// operação começar: sem isso, um 400 aparecia no log sem dizer por quê.
+func TestOperacao_RecusaRegistraOCodigo(t *testing.T) {
+	casos := []struct {
+		nome, caminho, corpo, desfecho string
+		status                         int
+	}{
+		{"json inválido", "/nfse/transmissao", "{", "json_invalido", http.StatusBadRequest},
+		{"evento desconhecido", "/nfse/eventos/inexistente", "{}", "evento_desconhecido", http.StatusNotFound},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			buf := capturarLog(t)
+			req := httptest.NewRequest(http.MethodPost, c.caminho, strings.NewReader(c.corpo))
+			muxDe(&libFake{}).ServeHTTP(httptest.NewRecorder(), req)
+
+			conferirCampos(t, linhaDaOperacao(t, buf), map[string]any{
+				"desfecho": c.desfecho, "http": float64(c.status),
+			})
+		})
+	}
 }
 
 func TestOperacao_MunicipioSemProvedorNaoTemRota(t *testing.T) {

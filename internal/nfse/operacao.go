@@ -2,12 +2,14 @@ package nfse
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"time"
 
 	"github.com/4devsmart/wrapper-api/internal/fiscal"
+	"github.com/4devsmart/wrapper-api/internal/platform/httpx"
 )
 
 // maxRejeicoesNoLog limita a linha: o que importa é o motivo, não a lista toda.
@@ -19,6 +21,9 @@ var (
 	reCodigoRejeicao = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,10}$`)
 	// O {tipo} da rota vem do cliente, e ainda não foi validado quando é lido.
 	reTipoOperacao = regexp.MustCompile(`^[a-z-]{1,20}$`)
+	// Os códigos de recusa são constantes do código; o filtro garante que siga
+	// assim se um dia algum vier de fora.
+	reCodigoRecusa = regexp.MustCompile(`^[a-z_]{1,40}$`)
 )
 
 // trilha junta o que a linha de log da operação precisa: por onde a nota saiu
@@ -114,5 +119,21 @@ func registrarDesfecho(ctx context.Context, desfecho string, erros []Mensagem) {
 		if len(tr.rejeicoes) < maxRejeicoesNoLog && reCodigoRejeicao.MatchString(e.Codigo) {
 			tr.rejeicoes = append(tr.rejeicoes, e.Codigo)
 		}
+	}
+}
+
+// registrarRecusa anota o código da recusa como desfecho, se ninguém anotou um
+// antes: quem anotou estava mais perto da causa (o código da lib, por exemplo).
+func registrarRecusa(ctx context.Context, err error) {
+	tr := trilhaDe(ctx)
+	if tr == nil || tr.desfecho != "" {
+		return
+	}
+	codigo := "erro_interno"
+	if e, ok := errors.AsType[*httpx.Erro](err); ok {
+		codigo = e.Codigo
+	}
+	if reCodigoRecusa.MatchString(codigo) {
+		tr.desfecho = codigo
 	}
 }

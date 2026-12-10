@@ -65,13 +65,19 @@ func atender[P, R any](op func(context.Context, P) (R, error), status func(R) in
 	return func(w http.ResponseWriter, r *http.Request) { atenderCom(w, r, op, status) }
 }
 
+// recusar responde o erro e deixa o código dele na linha de log da operação.
+func recusar(w http.ResponseWriter, r *http.Request, err error) {
+	registrarRecusa(r.Context(), err)
+	httpx.ResponderErro(w, err)
+}
+
 // atenderCom é o corpo de atender, para o handler que precisa ler a rota antes.
 func atenderCom[P, R any](w http.ResponseWriter, r *http.Request,
 	op func(context.Context, P) (R, error), status func(R) int) {
 
 	var p P
 	if err := httpx.LerJSON(r, &p); err != nil {
-		httpx.ResponderErro(w, err)
+		recusar(w, r, err)
 		return
 	}
 	// WithoutCancel: o cliente que desconecta não interrompe a operação. Uma
@@ -79,7 +85,7 @@ func atenderCom[P, R any](w http.ResponseWriter, r *http.Request,
 	// indeterminado por escolha nossa.
 	resp, err := op(context.WithoutCancel(r.Context()), p)
 	if err != nil {
-		httpx.ResponderErro(w, err)
+		recusar(w, r, err)
 		return
 	}
 	httpx.JSON(w, status(resp), resp)
@@ -98,7 +104,7 @@ func statusDaTransmissao(r RespostaTransmissao) int { return fiscal.StatusDoDesf
 func (m *Modulo) handleEvento(w http.ResponseWriter, r *http.Request) {
 	tipo := r.PathValue("tipo")
 	if err := eventoConhecido(tipo); err != nil {
-		httpx.ResponderErro(w, err)
+		recusar(w, r, err)
 		return
 	}
 	atenderCom(w, r, func(ctx context.Context, p PedidoEvento) (RespostaEvento, error) {
