@@ -69,7 +69,8 @@ command -v xmllint >/dev/null || { echo "ERRO: falta o xmllint (libxml2) para co
 echo '<x/>' > "$tmp/vazio.xml"
 # O xmllint sai com erro mesmo com o schema bom (o XML vazio não valida), e com
 # pipefail isso esconderia o grep: a saída é lida antes.
-for s in nfe_v4.00 envEvento_v1.00 e110111_v1.00 e110110_v1.00; do
+for s in nfe_v4.00 envEvento_v1.00 e110111_v1.00 e110110_v1.00 \
+  envConfRecebto_v1.00 e210200_v1.00 e210210_v1.00 e210220_v1.00 e210240_v1.00; do
   saida="$(xmllint --noout --schema "$tmp/achatado/$s.xsd" "$tmp/vazio.xml" 2>&1 || true)"
   if grep -q 'failed to compile' <<< "$saida"; then
     echo "ERRO: $s.xsd não compila com os pacotes achatados:" >&2

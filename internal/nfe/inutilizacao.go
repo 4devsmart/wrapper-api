@@ -26,9 +26,20 @@ const (
 // repetido de uma faixa que já está (a lib monta o procInutNFe nos dois).
 var cStatInutilizada = map[int]bool{102: true, 563: true}
 
-// reEmitente aceita o CPF e o CNPJ, inclusive o alfanumérico (NT 2025.001),
+// reDocumento aceita o CPF e o CNPJ, inclusive o alfanumérico (NT 2025.001),
 // que a lib já reconhece.
-var reEmitente = regexp.MustCompile(`^(\d{11}|[0-9A-Z]{12}\d{2})$`)
+var reDocumento = regexp.MustCompile(`^(\d{11}|[0-9A-Z]{12}\d{2})$`)
+
+// documentoDoPedido limpa a máscara do CNPJ/CPF do campo e confere o formato.
+// O dígito verificador fica com a lib, que recusa antes de enviar.
+func documentoDoPedido(campo, v string) (string, error) {
+	doc := strings.ToUpper(strings.NewReplacer(".", "", "/", "", "-", "", " ", "").Replace(v))
+	if !reDocumento.MatchString(doc) {
+		return "", httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
+			campo+" é um CNPJ (14 posições) ou um CPF (11 dígitos)")
+	}
+	return doc, nil
+}
 
 // Inutilizar pede à SEFAZ a inutilização de uma faixa de numeração da NF-e 55.
 func (o *Operador) Inutilizar(ctx context.Context, p PedidoInutilizacao) (RespostaInutilizacao, error) {
@@ -73,10 +84,9 @@ func conferirInutilizacao(p PedidoInutilizacao) (acbr.InutilizacaoNFe, string, e
 		return acbr.InutilizacaoNFe{}, "", httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"uf é obrigatória: a sigla da UF do emitente, que escolhe a SEFAZ")
 	}
-	doc := strings.ToUpper(strings.NewReplacer(".", "", "/", "", "-", "", " ", "").Replace(p.Emitente))
-	if !reEmitente.MatchString(doc) {
-		return acbr.InutilizacaoNFe{}, "", httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
-			"emitente é o CNPJ (14 posições) ou o CPF (11 dígitos) do emitente")
+	doc, err := documentoDoPedido("emitente", p.Emitente)
+	if err != nil {
+		return acbr.InutilizacaoNFe{}, "", err
 	}
 	faixaValida := p.NumeroInicial >= 1 && p.NumeroInicial <= p.NumeroFinal && p.NumeroFinal <= maxNumeroNFe
 	if !faixaValida {

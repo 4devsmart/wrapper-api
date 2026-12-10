@@ -28,7 +28,7 @@ func (m *Modulo) Nome() string { return "nfe" }
 
 // Capacidades lista as operações que o módulo atende.
 func (m *Modulo) Capacidades() []string {
-	return []string{"xml", "transmissao", "consulta", "status", "eventos/cancelamento", "eventos/carta-correcao", "inutilizacao", "pdf"}
+	return []string{"xml", "transmissao", "consulta", "status", "eventos/cancelamento", "eventos/carta-correcao", "inutilizacao", "pdf", "eventos/manifestacao", "distribuicao"}
 }
 
 // Registrar monta as rotas do módulo no roteador do servidor.
@@ -46,6 +46,8 @@ func (m *Modulo) Registrar(r modulo.Router) {
 	r.HandleFunc("POST /eventos/carta-correcao",
 		operacao("carta_correcao", atender(m.svc.CartaCorrecao, statusDoEvento)))
 	r.HandleFunc("POST /inutilizacao", operacao("inutilizacao", atender(m.svc.Inutilizar, statusDaInutilizacao)))
+	r.HandleFunc("POST /eventos/manifestacao", operacao("manifestacao", atender(m.svc.Manifestar, statusDoEvento)))
+	r.HandleFunc("POST /distribuicao", operacao("distribuicao", atender(m.svc.Distribuir, statusDaDistribuicao)))
 	// DANFE: render local a partir do XML, sem certificado.
 	r.HandleFunc("POST /pdf", operacao("pdf", atender(m.svc.PDF, statusOK)))
 }

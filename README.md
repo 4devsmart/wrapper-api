@@ -3,8 +3,8 @@
 Gera o XML do documento fiscal a partir do seu JSON, assina, transmite à SEFAZ
 ou à prefeitura, e devolve o documento **protocolado**. Atende a NFS-e e a NF-e
 modelo 55. Na NF-e: gerar, transmitir, consultar, cancelar, carta de correção,
-inutilizar numeração, DANFE e o status da SEFAZ; distribuição DF-e e
-manifestação ainda não (veja
+inutilizar numeração, DANFE, manifestação do destinatário, distribuição DF-e e
+o status da SEFAZ (veja
 [LIMITACOES](docs/LIMITACOES.md#nf-e-modelo-55)).
 
 **Nada é guardado no servidor.** Nem o XML, nem o certificado.
@@ -302,7 +302,7 @@ foi consumido e o documento se guarda); rejeitada é 422 com `cstat` e `motivo`.
 | Módulo | Rotas (sob `/v1`) |
 |---|---|
 | `nfse` | `xml` · `transmissao` · `eventos/{2 tipos}` · `consulta` · `consulta-dps` · `consultas/{5 tipos}` · `distribuicao` · `pdf` · `municipios/{codigo}` |
-| `nfe` | `xml` · `transmissao` · `consulta` · `status` · `eventos/cancelamento` · `eventos/carta-correcao` · `inutilizacao` · `pdf` |
+| `nfe` | `xml` · `transmissao` · `consulta` · `status` · `eventos/cancelamento` · `eventos/carta-correcao` · `inutilizacao` · `pdf` · `eventos/manifestacao` · `distribuicao` |
 
 Eventos: `cancelamento`, `substituicao`.
 

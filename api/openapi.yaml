@@ -12,7 +12,7 @@ info:
     |---|---|
     | traduzir seu JSON em XML fiscal e assinar | decidir o que preencher. CFOP, CST, alíquota e valores são seus |
     | transmitir e devolver o retorno protocolado | controlar numeração e série, ou impedir duplicidade |
-    | enviar eventos: cancelamento e substituição da NFS-e, cancelamento e CC-e da NF-e | distribuição DF-e e manifestação da NF-e (ainda) |
+    | enviar eventos: cancelamento e substituição da NFS-e; cancelamento, CC-e e manifestação da NF-e | NFC-e, contingência e EPEC da NF-e |
     | gerar o DANFSE e o DANFE a partir do XML | guardar o certificado. Ele vai na requisição |
     | | fila, retry, agendamento ou histórico |
 
@@ -935,6 +935,75 @@ paths:
         "502": { $ref: "#/components/responses/Erro502" }
         "503": { $ref: "#/components/responses/Erro503" }
 
+  /v1/nfe/eventos/manifestacao:
+    post:
+      tags: [nfe]
+      summary: Manifestação do destinatário
+      description: |
+        O destinatário de uma NF-e se manifesta sobre ela no Ambiente Nacional,
+        assinando com o próprio certificado: `ciencia` (sabe da nota, ainda
+        sem confirmar), `confirmacao`, `desconhecimento` ou `nao_realizada`,
+        esta com `justificativa`. A ciência é o que libera o XML completo na
+        distribuição, onde antes só vinha o resumo.
+
+        Registrada é 200 com o procEventoNFe; rejeitada é 422 com `cstat` e
+        `motivo` (573 é manifestação repetida). `502 desfecho_indeterminado`
+        pede uma consulta pela distribuição antes de repetir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoManifestacaoNFe" }
+      responses:
+        "200":
+          description: Manifestação registrada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaEventoNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "422":
+          description: Manifestação rejeitada, ou o evento não passou no XSD (`schema_invalido`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaEventoNFe" }
+        "502": { $ref: "#/components/responses/Erro502" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
+  /v1/nfe/distribuicao:
+    post:
+      tags: [nfe]
+      summary: Distribuição DF-e da NF-e
+      description: |
+        Pede ao Ambiente Nacional os documentos em que o interessado aparece:
+        NF-e emitidas contra ele (resumo `resNFe` até a ciência, depois o
+        `procNFe`), resumos de eventos e eventos. Vem até 50 por página, em
+        ordem de NSU. Para seguir, mande o `ult_nsu` da resposta; acabou
+        quando ele é igual ao `max_nsu`. `nsu` busca um documento só, e
+        `chave` busca uma nota.
+
+        É leitura e pode ser repetida. A SEFAZ limita a frequência: com
+        `nenhum` (137) ou na rejeição 656 (consumo indevido), espere uma hora
+        antes de perguntar de novo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoDistribuicaoNFe" }
+      responses:
+        "200":
+          description: Página da distribuição, com documentos ou sem
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaDistribuicaoNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "422":
+          description: Consulta rejeitada pela SEFAZ
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaDistribuicaoNFe" }
+        "502": { $ref: "#/components/responses/Erro502" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
 components:
   securitySchemes:
     bearer:
@@ -1070,6 +1139,54 @@ components:
         tempo_medio_s: { type: integer, description: "Tempo médio de resposta do serviço, em segundos." }
         data_retorno: { type: string, description: "Previsão de retorno, quando o serviço está paralisado." }
         observacao: { type: string, description: "Observação da SEFAZ sobre o serviço." }
+
+    PedidoManifestacaoNFe:
+      type: object
+      description: "Manifestação do destinatário sobre uma NF-e."
+      required: [chave, tipo, destinatario, certificado]
+      properties:
+        chave: { type: string, description: "Chave de acesso da NF-e, 44 dígitos." }
+        tipo: { type: string, enum: [ciencia, confirmacao, desconhecimento, nao_realizada], description: "A manifestação." }
+        destinatario: { type: string, description: "CNPJ ou CPF de quem manifesta, o mesmo do certificado." }
+        justificativa: { type: string, minLength: 15, maxLength: 255, description: "Só em nao_realizada, e nela obrigatória. Latin-1." }
+        ambiente: { $ref: "#/components/schemas/Ambiente" }
+        certificado: { $ref: "#/components/schemas/Certificado" }
+
+    PedidoDistribuicaoNFe:
+      type: object
+      description: "Consulta à distribuição DF-e. No máximo um entre ult_nsu, nsu e chave; nenhum é ult_nsu 0."
+      required: [uf, interessado, certificado]
+      properties:
+        uf: { type: string, description: "Sigla da UF do interessado." }
+        interessado: { type: string, description: "CNPJ ou CPF do interessado, o mesmo do certificado." }
+        ult_nsu: { type: string, description: "Último NSU já recebido, até 15 dígitos: a página seguinte começa depois dele." }
+        nsu: { type: string, description: "NSU de um documento só, até 15 dígitos." }
+        chave: { type: string, description: "Chave de uma NF-e, 44 dígitos." }
+        ambiente: { $ref: "#/components/schemas/Ambiente" }
+        certificado: { $ref: "#/components/schemas/Certificado" }
+
+    RespostaDistribuicaoNFe:
+      type: object
+      description: "Uma página da distribuição DF-e."
+      properties:
+        status: { type: string, enum: [localizado, nenhum, rejeitado], description: "localizado (138), nenhum (137) ou rejeitado." }
+        cstat: { type: integer, description: "cStat da SEFAZ." }
+        motivo: { type: string, description: "Descrição do cStat, como a SEFAZ devolveu." }
+        ult_nsu: { type: string, description: "Último NSU desta página: mande-o para a próxima." }
+        max_nsu: { type: string, description: "Maior NSU do interessado; com ult_nsu igual a ele, não há mais." }
+        documentos:
+          type: array
+          description: "Documentos da página, um por NSU, em ordem."
+          items: { $ref: "#/components/schemas/DocumentoDistribuidoNFe" }
+
+    DocumentoDistribuidoNFe:
+      type: object
+      description: "Um documento da distribuição."
+      properties:
+        nsu: { type: string, description: "NSU do documento." }
+        tipo: { type: string, description: "Schema do documento: resNFe, procNFe, resEvento ou procEventoNFe." }
+        chave: { type: string, description: "Chave da NF-e a que o documento se refere." }
+        xml_b64: { type: string, format: byte, description: "O XML do documento, descompactado." }
 
     PedidoInutilizacaoNFe:
       type: object

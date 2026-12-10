@@ -180,3 +180,56 @@ type RespostaPDF struct {
 	// DANFE é só conferência.
 	Protocolado bool `json:"protocolado"`
 }
+
+// PedidoManifestacao é a manifestação do destinatário sobre uma NF-e emitida
+// contra ele. Vai ao Ambiente Nacional, assinada pelo destinatário.
+type PedidoManifestacao struct {
+	Chave string `json:"chave"`
+	// Tipo é confirmacao, ciencia, desconhecimento ou nao_realizada.
+	Tipo string `json:"tipo"`
+	// Destinatario é o CNPJ (ou CPF) de quem manifesta, o do certificado.
+	Destinatario string `json:"destinatario"`
+	// Justificativa só existe, e é obrigatória, em nao_realizada.
+	Justificativa string             `json:"justificativa,omitempty"`
+	Ambiente      string             `json:"ambiente,omitempty"`
+	Certificado   fiscal.Certificado `json:"certificado"`
+}
+
+// PedidoDistribuicao pede ao Ambiente Nacional os documentos fiscais em que o
+// interessado aparece: notas emitidas contra ele, resumos e eventos.
+type PedidoDistribuicao struct {
+	// UF do interessado (cUFAutor).
+	UF string `json:"uf"`
+	// Interessado é o CNPJ (ou CPF) do certificado.
+	Interessado string `json:"interessado"`
+	// No máximo um entre ult_nsu, nsu e chave. Nenhum é ult_nsu 0: começar do
+	// início. A próxima página é o ult_nsu da resposta.
+	UltNSU      string             `json:"ult_nsu,omitempty"`
+	NSU         string             `json:"nsu,omitempty"`
+	Chave       string             `json:"chave,omitempty"`
+	Ambiente    string             `json:"ambiente,omitempty"`
+	Certificado fiscal.Certificado `json:"certificado"`
+}
+
+// RespostaDistribuicao é uma página da distribuição.
+type RespostaDistribuicao struct {
+	// Status é localizado (138), nenhum (137) ou rejeitado.
+	Status string `json:"status"`
+	CStat  int    `json:"cstat,omitempty"`
+	Motivo string `json:"motivo,omitempty"`
+	// UltNSU é o último NSU desta página: o ponto de partida da próxima.
+	UltNSU string `json:"ult_nsu,omitempty"`
+	// MaxNSU é o maior NSU do interessado; com UltNSU igual a ele, acabou.
+	MaxNSU     string                 `json:"max_nsu,omitempty"`
+	Documentos []DocumentoDistribuido `json:"documentos"`
+}
+
+// DocumentoDistribuido é um documento da página.
+type DocumentoDistribuido struct {
+	NSU string `json:"nsu"`
+	// Tipo é o schema do documento: resNFe, procNFe, resEvento ou
+	// procEventoNFe. O resumo (resNFe) vira procNFe depois da ciência.
+	Tipo      string `json:"tipo"`
+	Chave     string `json:"chave,omitempty"`
+	XMLBase64 string `json:"xml_b64"`
+}

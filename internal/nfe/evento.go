@@ -115,13 +115,29 @@ type evento struct {
 	chave, tipo string
 	seq         int
 	detalhes    [][2]string
+	// orgao e autor valem para o evento que não é do emitente (a manifestação:
+	// órgão 91, o Ambiente Nacional, e o CNPJ/CPF do destinatário). Zerados, são
+	// a UF e o emitente da chave.
+	orgao int
+	autor string
+}
+
+func (e evento) cOrgao() int {
+	if e.orgao != 0 {
+		return e.orgao
+	}
+	return cufDaChave(e.chave)
+}
+
+func (e evento) documentoDoAutor() string {
+	return fiscal.Primeiro(e.autor, documentoDaChave(e.chave))
 }
 
 // ini monta o INI do evento. O dhEvento sai no fuso da UF da chave, porque a
 // lib carimba o offset pela UF do cOrgao: hora de outro fuso viraria evento
 // no futuro, que a SEFAZ recusa.
 func (e evento) ini() string {
-	cuf := cufDaChave(e.chave)
+	cuf := e.cOrgao()
 	var b inifmt.Builder
 	b.EmUF(cuf)
 	b.Secao("EVENTO")
@@ -129,7 +145,7 @@ func (e evento) ini() string {
 	b.Secao("EVENTO001")
 	b.KV("chNFe", e.chave)
 	b.KVInt("cOrgao", cuf)
-	b.KV("CNPJ", documentoDaChave(e.chave))
+	b.KV("CNPJ", e.documentoDoAutor())
 	b.KV("dhEvento", b.DataHora(""))
 	b.KV("tpEvento", e.tipo)
 	b.KVInt("nSeqEvento", e.seq)
@@ -143,7 +159,7 @@ func (e evento) ini() string {
 func (o *Operador) enviarEvento(ctx context.Context, e evento, ambiente string, cert fiscal.Certificado) (RespostaEvento, error) {
 	uf := inifmt.UFDoCodigo(cufDaChave(e.chave))
 	registrar(ctx, uf, ambiente)
-	res, err := o.lib.Cancelar(ctx, o.sessao(documentoDaChave(e.chave), uf, ambiente, cert), e.ini())
+	res, err := o.lib.Cancelar(ctx, o.sessao(e.documentoDoAutor(), uf, ambiente, cert), e.ini())
 	if err != nil {
 		return RespostaEvento{}, o.erroDaLib(res, err)
 	}
