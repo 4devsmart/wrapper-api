@@ -28,14 +28,14 @@ func NovoOperador(lib acbr.NFSeServico) *Operador { return &Operador{lib: lib} }
 // --- gerar o XML -----------------------------------------------------------
 
 // GerarXML monta o XML da DPS. Sem certificado, sem rede.
-func (s *Operador) GerarXML(ctx context.Context, p DPSPedido) (RespostaXML, error) {
+func (o *Operador) GerarXML(ctx context.Context, p DPSPedido) (RespostaXML, error) {
 	cnpj := fiscal.SoDigitos(fiscal.Primeiro(p.InfDPS.Prest.CNPJ, p.InfDPS.Prest.CPF))
 	if cnpj == "" {
 		return RespostaXML{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"infDPS.prest.CNPJ é obrigatório")
 	}
 	cmun := MunicipioDoPedido(p)
-	rota, err := s.rota(ctx, cmun)
+	rota, err := o.rota(ctx, cmun)
 	if err != nil {
 		return RespostaXML{}, err
 	}
@@ -49,10 +49,10 @@ func (s *Operador) GerarXML(ctx context.Context, p DPSPedido) (RespostaXML, erro
 	registrarRota(ctx, rota, p.Ambiente)
 	layout := rota.Layout
 
-	t := s.sessao(cnpj, rota.Sessao, p.InfDPS.Prest.Pessoa, p.Ambiente, fiscal.Certificado{}, Credenciais{})
-	xml, val, res, err := fiscal.Montar(ctx, s.lib, t, ToINIDoLayout(layout, p))
+	t := o.sessao(cnpj, rota.Sessao, p.InfDPS.Prest.Pessoa, p.Ambiente, fiscal.Certificado{}, Credenciais{})
+	xml, val, res, err := fiscal.Montar(ctx, o.lib, t, ToINIDoLayout(layout, p))
 	if err != nil {
-		return RespostaXML{}, s.erroDaLib(ctx, res, err)
+		return RespostaXML{}, o.erroDaLib(ctx, res, err)
 	}
 	if strings.TrimSpace(xml) == "" {
 		return RespostaXML{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "xml_nao_montado",
@@ -85,7 +85,7 @@ func (s *Operador) GerarXML(ctx context.Context, p DPSPedido) (RespostaXML, erro
 // --- transmitir ------------------------------------------------------------
 
 // Transmitir assina e envia a DPS já montada. É aqui que o certificado entra.
-func (s *Operador) Transmitir(ctx context.Context, p PedidoTransmissao) (RespostaTransmissao, error) {
+func (o *Operador) Transmitir(ctx context.Context, p PedidoTransmissao) (RespostaTransmissao, error) {
 	xml, err := fiscal.XMLdeBase64("xml_b64", p.XMLBase64)
 	if err != nil {
 		return RespostaTransmissao{}, err
@@ -93,7 +93,7 @@ func (s *Operador) Transmitir(ctx context.Context, p PedidoTransmissao) (Respost
 	if err := validarCertificado(p.Certificado); err != nil {
 		return RespostaTransmissao{}, err
 	}
-	rota, err := s.rota(ctx, p.Municipio)
+	rota, err := o.rota(ctx, p.Municipio)
 	if err != nil {
 		return RespostaTransmissao{}, err
 	}
@@ -103,13 +103,13 @@ func (s *Operador) Transmitir(ctx context.Context, p PedidoTransmissao) (Respost
 	ambiente := fiscal.Primeiro(fiscal.AmbienteDoXML(xml), p.Ambiente)
 	rota = rota.DaDPSPronta(xml)
 	registrarRota(ctx, rota, ambiente)
-	t := s.sessaoDoEmitente(p.Emitente, rota.Sessao, ambiente, p.Certificado, p.Credenciais)
+	t := o.sessaoDoEmitente(p.Emitente, rota.Sessao, ambiente, p.Certificado, p.Credenciais)
 
-	res, err := s.lib.Transmitir(ctx, t, xml)
+	res, err := o.lib.Transmitir(ctx, t, xml)
 	if err != nil {
-		return RespostaTransmissao{}, s.erroDaLib(ctx, res, err)
+		return RespostaTransmissao{}, o.erroDaLib(ctx, res, err)
 	}
-	if err := s.naoSuportada(ctx, t, rota.Sessao, res.Resposta, "emissão"); err != nil {
+	if err := o.naoSuportada(ctx, t, rota.Sessao, res.Resposta, "emissão"); err != nil {
 		return RespostaTransmissao{}, err
 	}
 
@@ -131,8 +131,8 @@ func (s *Operador) Transmitir(ctx context.Context, p PedidoTransmissao) (Respost
 //
 // Na autorização o XML é o da NFS-e que o provedor devolveu na consulta, e não
 // o do RPS enviado: é o documento que se guarda e de onde sai o DANFSE.
-func (s *Operador) ConsultarLote(ctx context.Context, p PedidoConsulta) (RespostaTransmissao, error) {
-	t, err := s.abrirConsulta(ctx, &p)
+func (o *Operador) ConsultarLote(ctx context.Context, p PedidoConsulta) (RespostaTransmissao, error) {
+	t, err := o.abrirConsulta(ctx, &p)
 	if err != nil {
 		return RespostaTransmissao{}, err
 	}
@@ -140,11 +140,11 @@ func (s *Operador) ConsultarLote(ctx context.Context, p PedidoConsulta) (Respost
 		return RespostaTransmissao{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"protocolo (devolvido pela transmissão) é obrigatório")
 	}
-	res, err := s.lib.ConsultarLoteRps(ctx, t, p.Protocolo, p.NumeroLote)
+	res, err := o.lib.ConsultarLoteRps(ctx, t, p.Protocolo, p.NumeroLote)
 	if err != nil {
-		return RespostaTransmissao{}, s.erroDaLib(ctx, res, err)
+		return RespostaTransmissao{}, o.erroDaLib(ctx, res, err)
 	}
-	if err := s.naoSuportada(ctx, t, p.Municipio, res.Resposta, "consulta de lote"); err != nil {
+	if err := o.naoSuportada(ctx, t, p.Municipio, res.Resposta, "consulta de lote"); err != nil {
 		return RespostaTransmissao{}, err
 	}
 	l := ParseLoteRps(res.Resposta)
@@ -176,11 +176,11 @@ func validarCertificado(c fiscal.Certificado) error {
 // abrirConsulta confere o certificado e abre a sessão no município informado,
 // que é quem decide o provedor consultado. Normaliza o ambiente e troca o
 // município do pedido pelo da sessão.
-func (s *Operador) abrirConsulta(ctx context.Context, p *PedidoConsulta) (acbr.Sessao, error) {
+func (o *Operador) abrirConsulta(ctx context.Context, p *PedidoConsulta) (acbr.Sessao, error) {
 	if err := validarCertificado(p.Certificado); err != nil {
 		return acbr.Sessao{}, err
 	}
-	rota, err := s.rota(ctx, p.Municipio)
+	rota, err := o.rota(ctx, p.Municipio)
 	if err != nil {
 		return acbr.Sessao{}, err
 	}
@@ -190,12 +190,12 @@ func (s *Operador) abrirConsulta(ctx context.Context, p *PedidoConsulta) (acbr.S
 	rota = rota.DaNota(p.Chave)
 	registrarRota(ctx, rota, p.Ambiente)
 	p.Municipio = rota.Sessao
-	return s.sessaoDoEmitente(p.Emitente, p.Municipio, p.Ambiente, p.Certificado, p.Credenciais), nil
+	return o.sessaoDoEmitente(p.Emitente, p.Municipio, p.Ambiente, p.Certificado, p.Credenciais), nil
 }
 
 // rota resolve o município ou devolve a recusa. Recusar aqui é melhor do que
 // mandar um XML que a prefeitura rejeitaria com mensagem obscura.
-func (s *Operador) rota(ctx context.Context, cmun string) (Rota, error) {
+func (o *Operador) rota(ctx context.Context, cmun string) (Rota, error) {
 	c := fiscal.SoDigitos(cmun)
 	if c == "" {
 		registrarDesfecho(ctx, "campo_obrigatorio", nil)
@@ -214,16 +214,16 @@ func (s *Operador) rota(ctx context.Context, cmun string) (Rota, error) {
 }
 
 // sessao monta a sessão a partir do prestador do próprio pedido (ao gerar).
-func (s *Operador) sessao(cnpj, cmun string, prest Pessoa, ambiente string,
+func (o *Operador) sessao(cnpj, cmun string, prest Pessoa, ambiente string,
 	cert fiscal.Certificado, cred Credenciais) acbr.Sessao {
-	return s.sessaoDoEmitente(Emitente{
+	return o.sessaoDoEmitente(Emitente{
 		CNPJ: cnpj, InscMun: prest.IM, RazaoSocial: prest.XNome,
 	}, cmun, ambiente, cert, cred)
 }
 
 // sessaoDoEmitente monta a sessão nativa. O emitente vem do pedido porque não há
 // cadastro no servidor: é a consequência direta de não persistir nada.
-func (s *Operador) sessaoDoEmitente(e Emitente, cmun, ambiente string,
+func (o *Operador) sessaoDoEmitente(e Emitente, cmun, ambiente string,
 	cert fiscal.Certificado, cred Credenciais) acbr.Sessao {
 
 	cnpj := fiscal.SoDigitos(e.CNPJ)
@@ -269,7 +269,7 @@ func (s *Operador) sessaoDoEmitente(e Emitente, cmun, ambiente string,
 // Os detalhes trazem o que aquele provedor DE FATO expõe, perguntado à lib
 // (ObterInformacoesProvedor). É o que transforma "não dá" em "não dá, e o que
 // dá é isto".
-func (s *Operador) naoSuportada(ctx context.Context, t acbr.Sessao, cmun, resposta, operacao string) error {
+func (o *Operador) naoSuportada(ctx context.Context, t acbr.Sessao, cmun, resposta, operacao string) error {
 	if !OperacaoNaoSuportada(resposta) {
 		return nil
 	}
@@ -281,7 +281,7 @@ func (s *Operador) naoSuportada(ctx context.Context, t acbr.Sessao, cmun, respos
 		det["provedor"] = provedor
 		alvo = "o provedor " + provedor
 	}
-	if c, ok := s.capacidades(ctx, t); ok {
+	if c, ok := o.capacidades(ctx, t); ok {
 		det["servicos_do_provedor"] = c.Servicos
 	}
 	return httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "operacao_nao_suportada",
@@ -292,8 +292,8 @@ func (s *Operador) naoSuportada(ctx context.Context, t acbr.Sessao, cmun, respos
 // capacidades pergunta à lib o que o provedor da sessão expõe. Best-effort: a
 // resposta só enriquece um erro que já vai ser devolvido, e falhar aqui não
 // pode trocar o erro real por outro.
-func (s *Operador) capacidades(ctx context.Context, t acbr.Sessao) (Capacidades, bool) {
-	res, err := s.lib.InformacoesProvedor(ctx, t)
+func (o *Operador) capacidades(ctx context.Context, t acbr.Sessao) (Capacidades, bool) {
+	res, err := o.lib.InformacoesProvedor(ctx, t)
 	if err != nil || strings.TrimSpace(res.Resposta) == "" {
 		return Capacidades{}, false
 	}
@@ -302,7 +302,7 @@ func (s *Operador) capacidades(ctx context.Context, t acbr.Sessao) (Capacidades,
 }
 
 // erroDaLib anota o desfecho e traduz a falha do binding na recusa.
-func (s *Operador) erroDaLib(ctx context.Context, res acbr.Result, err error) error {
+func (o *Operador) erroDaLib(ctx context.Context, res acbr.Result, err error) error {
 	registrarDesfecho(ctx, fiscal.CodigoDoErroDaLib(err), nil)
 	return fiscal.ErroDaLib("NFS-e", res, err)
 }
