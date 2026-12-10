@@ -9,8 +9,7 @@ SHELL   := /bin/bash
 # do release a partir dela, e o snapshot de chaves do lockstep é regenerado em
 # lockstep com ela. Ao bumpar, republique as libs e regenere os snapshots.
 ACBR_REV ?= 49010
-# O FortesReport CE entra nos .so junto com o ACBr (ele rasteriza DACTE/DAMDFE/
-# DANFSE). Seguia o master, o que fazia METADE do binário flutuar enquanto o
+# O FortesReport CE entra nos .so junto com o ACBr (ele rasteriza o DANFSE). Seguia o master, o que fazia METADE do binário flutuar enquanto o
 # ACBr era pinado com cuidado: um build de 2026-08 pegou um FortesReport de
 # 2026-08-06 onde o anterior tinha usado o de 2025-09-22, quase um ano antes.
 ACBR_FRCE_REF ?= 9c29ee7152a6293d3920ff44a2bf3cd384d7b081
@@ -37,7 +36,7 @@ build:
 
 ## build-cgo: compila o worker com a ACBrLib real (exige as .so em ACBRLIBS)
 build-cgo:
-	@test -f "$(ACBRLIBS)/libacbrcte64.so" || { \
+	@test -f "$(ACBRLIBS)/libacbrnfse64.so" || { \
 	  echo "faltam as .so em $(ACBRLIBS): rode 'make acbr-libs-baixar'"; exit 1; }
 	CGO_ENABLED=1 \
 	CGO_LDFLAGS="-L$(abspath $(ACBRLIBS)) -Wl,-rpath,$(abspath $(ACBRLIBS))" \
@@ -66,15 +65,11 @@ golden-nfse:
 
 ## test-cgo: type-check e link do binding cgo contra as .so (não executa a lib)
 test-cgo:
-	@test -f "$(ACBRLIBS)/libacbrcte64.so" || { \
+	@test -f "$(ACBRLIBS)/libacbrnfse64.so" || { \
 	  echo "faltam as .so em $(ACBRLIBS): rode 'make acbr-libs-baixar'"; exit 1; }
 	CGO_ENABLED=1 \
 	CGO_LDFLAGS="-L$(abspath $(ACBRLIBS)) -Wl,-rpath,$(abspath $(ACBRLIBS))" \
 	go vet -tags acbrlib $(PKGS)
-
-## enums-conferir: compara os enums declarados com os schemas XSD oficiais
-enums-conferir:
-	@python3 scripts/conferir-enums.py
 
 ## openapi: regenera os schemas da spec a partir dos modelos Go
 openapi:
@@ -166,14 +161,14 @@ acbr-extrair:
 		docker cp $$cid:/artifacts/. $(ACBRLIBS)/_art/; \
 		docker rm $$cid >/dev/null; \
 		cp $(ACBRLIBS)/_art/*.so $(ACBRLIBS)/; \
-		tar -C $(ACBRLIBS)/_art -czf $(ACBRLIBS)/schemas.tar.gz schemas schemas-cte schemas-mdfe; \
+		tar -C $(ACBRLIBS)/_art -czf $(ACBRLIBS)/schemas.tar.gz schemas; \
 		rm -rf $(ACBRLIBS)/_art
 	@# Reger o SHA256SUMS aqui. Antes a extração trocava as .so e deixava o
 	@# arquivo da revisão anterior, então o diretório ficava se contradizendo:
-	@# "sha256sum -c" acusava as seis, e acbr-libs-conferir, que só olha tamanho,
+	@# "sha256sum -c" acusava todas, e acbr-libs-conferir, que só olha tamanho,
 	@# dizia OK do mesmo jeito.
-	@cd $(ACBRLIBS) && sha256sum libacbrnfse64.so libacbrcte64.so libacbrmdfe64.so \
-		libacbrnfe64.so libacbrboleto64.so schemas.tar.gz > SHA256SUMS
+	@cd $(ACBRLIBS) && sha256sum libacbrnfse64.so libacbrnfe64.so \
+		schemas.tar.gz > SHA256SUMS
 	@# Pelo mesmo motivo, o revisao.txt: ficava o da revisão anterior ao lado das
 	@# .so novas, e o acbr-libs-baixar, que usa o arquivo como cache, as tomava
 	@# por desatualizadas.
@@ -227,8 +222,7 @@ acbr-libs-publicar:
 
 ## acbr-libs-conferir: valida o cache local antes do build
 acbr-libs-conferir:
-	@falta=0; for f in libacbrnfse64.so libacbrcte64.so libacbrmdfe64.so \
-	                   libacbrnfe64.so libacbrboleto64.so schemas.tar.gz; do \
+	@falta=0; for f in libacbrnfse64.so libacbrnfe64.so schemas.tar.gz; do \
 	  if [ ! -s "$(ACBRLIBS)/$$f" ]; then echo "faltando: $(ACBRLIBS)/$$f"; falta=1; \
 	  elif [ "$$(stat -c%s "$(ACBRLIBS)/$$f")" -lt 1000000 ]; then \
 	    echo "incompleto: $(ACBRLIBS)/$$f"; falta=1; fi; \
@@ -266,7 +260,7 @@ help:
 	   grep -hE '^[a-z-]+:.* ## ' $(MAKEFILE_LIST) | sed -E 's/^([a-z-]+):.* ## /## \1: /'; \
 	 } | sed 's/^## /  /' | sort
 
-.PHONY: ci acbr-libs-publicadas acbr-analise build build-cgo run test test-integracao-nfse test-cgo openapi openapi-check openapi-valida yaml-valida enums-conferir vet fmt fmt-check tidy limpar help \
+.PHONY: ci acbr-libs-publicadas acbr-analise build build-cgo run test test-integracao-nfse test-cgo openapi openapi-check openapi-valida yaml-valida vet fmt fmt-check tidy limpar help \
 	acbr-fonte acbr-compilar acbr-extrair \
 	acbr-libs-baixar acbr-libs-publicar acbr-libs-conferir imagem-libs-conferir docker-build up down
 

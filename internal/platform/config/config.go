@@ -75,10 +75,8 @@ type ACBr struct {
 	// IniBasePath é o diretório de RASCUNHO da lib nativa: cada sessão grava ali
 	// o seu arquivo de config antes de operar. Não guarda dado de cliente e pode
 	// ser efêmero (tmpfs serve): o serviço não persiste nada.
-	IniBasePath     string
-	SchemasPath     string // XSD da NFS-e (por provedor)
-	SchemasPathCTe  string // XSD do CT-e
-	SchemasPathMDFe string // XSD do MDF-e
+	IniBasePath string
+	SchemasPath string // XSD da NFS-e (por provedor)
 	// LogNivel/LogPath ligam o log de depuração da ACBr. PERIGOSO: a partir do
 	// nível 3 ela grava XML e CERTIFICADO em disco. Ligue só para depurar, e
 	// apague depois: num serviço que recebe o certificado por payload, isso é a
@@ -150,17 +148,15 @@ func Load() (Config, error) {
 		MaxBodyBytes:      int64(envInt("MAX_BODY_BYTES", 8<<20)), // 8 MiB
 		TrustProxyHeaders: envBool("TRUST_PROXY_HEADERS", false),
 		ACBr: ACBr{
-			Workers:         envList("ACBR_WORKERS"),
-			WorkerSlots:     envInt("ACBR_WORKER_SLOTS", 1),
-			WorkerTimeout:   time.Duration(envInt("ACBR_WORKER_TIMEOUT_SECONDS", 90)) * time.Second,
-			WorkerListen:    env("ACBR_WORKER_LISTEN", "/run/wrapper/fiscal.sock"),
-			WorkerMaxCalls:  envInt("ACBR_WORKER_MAX_CALLS", 0),
-			IniBasePath:     env("ACBR_WORK_DIR", filepath.Join(os.TempDir(), "wrapper-acbr")),
-			SchemasPath:     env("ACBR_SCHEMAS_PATH", "/opt/acbr/schemas"),
-			SchemasPathCTe:  env("ACBR_SCHEMAS_PATH_CTE", "/opt/acbr/schemas-cte"),
-			SchemasPathMDFe: env("ACBR_SCHEMAS_PATH_MDFE", "/opt/acbr/schemas-mdfe"),
-			LogNivel:        env("ACBR_LOG_NIVEL", ""),
-			LogPath:         env("ACBR_LOG_PATH", ""),
+			Workers:        envList("ACBR_WORKERS"),
+			WorkerSlots:    envInt("ACBR_WORKER_SLOTS", 1),
+			WorkerTimeout:  time.Duration(envInt("ACBR_WORKER_TIMEOUT_SECONDS", 90)) * time.Second,
+			WorkerListen:   env("ACBR_WORKER_LISTEN", "/run/wrapper/fiscal.sock"),
+			WorkerMaxCalls: envInt("ACBR_WORKER_MAX_CALLS", 0),
+			IniBasePath:    env("ACBR_WORK_DIR", filepath.Join(os.TempDir(), "wrapper-acbr")),
+			SchemasPath:    env("ACBR_SCHEMAS_PATH", "/opt/acbr/schemas"),
+			LogNivel:       env("ACBR_LOG_NIVEL", ""),
+			LogPath:        env("ACBR_LOG_PATH", ""),
 		},
 	}
 

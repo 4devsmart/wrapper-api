@@ -23,23 +23,13 @@ type remoto struct {
 	pool    *poolWorkers
 }
 
-// remoto satisfaz as quatro interfaces de serviço.
-var (
-	_ NFSeServico   = remoto{}
-	_ CTeServico    = remoto{}
-	_ MDFeServico   = remoto{}
-	_ BoletoServico = remoto{}
-)
+// remoto satisfaz a interface de serviço.
+var _ NFSeServico = remoto{}
 
 // newRemotos cria os bindings que delegam ao(s) fiscal-worker(s).
 func newRemotos(cfg config.ACBr) *Servicos {
 	p := novoPool(cfg)
-	return &Servicos{
-		NFSe:   remoto{servico: ServicoNFSe, pool: p},
-		CTe:    remoto{servico: ServicoCTe, pool: p},
-		MDFe:   remoto{servico: ServicoMDFe, pool: p},
-		Boleto: remoto{servico: ServicoBoleto, pool: p},
-	}
+	return &Servicos{NFSe: remoto{servico: ServicoNFSe, pool: p}}
 }
 
 // --- pool de workers --------------------------------------------------------
@@ -277,7 +267,7 @@ func (r remoto) Version() (string, error) {
 	return resp.Versao, err
 }
 
-// Servico (comum a NFS-e/CT-e/MDF-e).
+// Servico.
 
 func (r remoto) Emitir(t Sessao, ini string) (Result, error) {
 	return r.chamar("Emitir", t, Args{INI: ini})
@@ -353,52 +343,6 @@ func (r remoto) ConsultarLoteRps(t Sessao, protocolo, numLote string) (Result, e
 	return r.chamar("ConsultarLoteRps", t, Args{Protocolo: protocolo, NumLote: numLote})
 }
 
-// CT-e / MDF-e.
-
-func (r remoto) CartaCorrecao(t Sessao, ini string) (Result, error) {
-	return r.chamar("CartaCorrecao", t, Args{INI: ini})
-}
-
-func (r remoto) Encerrar(t Sessao, ini string) (Result, error) {
-	return r.chamar("Encerrar", t, Args{INI: ini})
-}
-
 func (r remoto) EnviarEvento(t Sessao, ini string) (Result, error) {
 	return r.chamar("EnviarEvento", t, Args{INI: ini})
-}
-
-func (r remoto) SalvarEventoPDF(t Sessao, xmlDoc, xmlEvento string) (Result, error) {
-	return r.chamar("SalvarEventoPDF", t, Args{XMLDoc: xmlDoc, XMLEvento: xmlEvento})
-}
-
-func (r remoto) StatusServico(t Sessao) (Result, error) {
-	return r.chamar("StatusServico", t, Args{})
-}
-
-func (r remoto) ConsultaCadastro(t Sessao, uf, nDocumento string, ehIE bool) (Result, error) {
-	return r.chamar("ConsultaCadastro", t, Args{UF: uf, Documento: nDocumento, EhIE: ehIE})
-}
-
-func (r remoto) ConsultaNaoEncerrados(t Sessao, cnpj string) (Result, error) {
-	return r.chamar("ConsultaNaoEncerrados", t, Args{CNPJ: cnpj})
-}
-
-// NF-e (distribuição + manifestação).
-
-// Boleto.
-
-func (r remoto) GerarPDF(t Sessao, ini string) (Result, error) {
-	return r.chamar("GerarPDF", t, Args{INI: ini})
-}
-
-func (r remoto) GerarRemessa(t Sessao, ini string, numArquivo int) (Result, error) {
-	return r.chamar("GerarRemessa", t, Args{INI: ini, NumArquivo: numArquivo})
-}
-
-func (r remoto) LerRetorno(t Sessao, configINI, retornoConteudo string) (Result, error) {
-	return r.chamar("LerRetorno", t, Args{ConfigINI: configINI, Retorno: retornoConteudo})
-}
-
-func (r remoto) Registrar(t Sessao, op BoletoOnline) (Result, error) {
-	return r.chamar("Registrar", t, Args{Boleto: &op})
 }

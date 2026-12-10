@@ -150,7 +150,7 @@ def linhas_do_relatorio(raiz):
     yield "\n## Depois desta análise\n"
     yield (
         "Compile em diretório separado e rode `make acbr-tabelas`, `make acbr-chaves`, "
-        "`make enums-conferir`, `make golden-nfse` e `make test-integracao-nfse`. "
+        "`make golden-nfse` e `make test-integracao-nfse`. "
         "O roteiro está em `docs/ACBRLIB.md`."
     )
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gera os snapshots de chaves de INI que a ACBrLib aceita, do fonte do ACBr.
 
-Cada `internal/{cte,mdfe,nfse}/testdata/lerini_chaves.tsv` é o conjunto
+O `internal/nfse/testdata/lerini_chaves.tsv` é o conjunto
 (seção, chave) que o leitor de INI da biblioteca consome. O lockstep compara
 esse conjunto com o que os nossos construtores realmente escrevem, nas duas
 direções. Até 2026-09 o snapshot era feito à mão, não tinha gerador, e estava
@@ -29,22 +29,11 @@ FONTE = RAIZ / "acbr-source/acbr/Fontes/ACBrDFe"
 
 # documento -> (leitores no fonte, destino do snapshot)
 #
-# São dois arquivos por documento de DFe: o do documento e o dos EVENTOS, que
-# vive em Base/Servicos e tem as seções [EVENTO], [DETEVENTO] e afins. A
-# extração manual só olhava o primeiro, e por isso 91 chaves de evento do CT-e e
-# 29 do MDF-e ficaram de fora do lockstep.
+# São dois arquivos por documento: o do documento e o dos pedidos que não são o
+# documento (eventos, cancelamento, consultas). A extração manual só olhava o
+# primeiro, e por isso chaves de evento ficaram de fora do lockstep.
 DOCUMENTOS = {
-    # A partir da NT 2026/004 o leitor do CT-e herda de TDFeRTCIniReader, e as
-    # seções de IBS/CBS moram na classe base. Sem ela, o snapshot acusa 44 chaves
-    # que enviamos como ignoradas, e elas continuam lidas.
-    "cte": (["ACBrCTe/Base/ACBrCTe.IniReader.pas",
-             "ACBrDFe.RTC.IniReader.pas",
-             "ACBrCTe/Base/Servicos/ACBrCTe.EnvEvento.pas"],
-            "internal/cte/testdata/lerini_chaves.tsv"),
-    "mdfe": (["ACBrMDFe/Base/ACBrMDFe.IniReader.pas",
-              "ACBrMDFe/Base/Servicos/ACBrMDFe.EnvEvento.pas"],
-             "internal/mdfe/testdata/lerini_chaves.tsv"),
-    # A NFS-e tinha a MESMA lacuna: o segundo arquivo é onde vivem as seções
+    # Na NFS-e, o segundo arquivo é onde vivem as seções
     # dos pedidos que não são a nota ([CancelarNFSe], [Evento], as consultas),
     # e nenhuma delas era comparada. O INI de cancelamento que já enviávamos
     # nunca passou pelo gate, e o de evento também não passaria.

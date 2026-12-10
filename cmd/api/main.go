@@ -19,9 +19,6 @@ import (
 	"time"
 
 	"github.com/4devsmart/wrapper-api/internal/acbr"
-	"github.com/4devsmart/wrapper-api/internal/boleto"
-	"github.com/4devsmart/wrapper-api/internal/cte"
-	"github.com/4devsmart/wrapper-api/internal/mdfe"
 	"github.com/4devsmart/wrapper-api/internal/modulo"
 	"github.com/4devsmart/wrapper-api/internal/nfse"
 	"github.com/4devsmart/wrapper-api/internal/platform/config"
@@ -50,13 +47,9 @@ func main() {
 	svc := acbr.New(cfg.ACBr)
 	defer func() { _ = svc.Close() }()
 
-	// Módulos por documento. MDF-e, NFS-e e boletos entram nas etapas 4 a 6;
-	// a lista vazia continua sendo estado válido.
+	// Módulos por documento; a lista vazia continua sendo estado válido.
 	modulos := []modulo.Modulo{
-		cte.NovoModulo(svc.CTe),
-		mdfe.NovoModulo(svc.MDFe),
 		nfse.NovoModulo(svc.NFSe),
-		boleto.NovoModulo(svc.Boleto),
 	}
 
 	srv := &http.Server{

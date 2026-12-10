@@ -1448,7 +1448,7 @@ func TestEventoDesconhecidoEh404(t *testing.T) {
 
 // --- DANFSE -----------------------------------------------------------------
 
-// Diferente de CT-e e MDF-e, a NFS-e recupera o PDF pela CHAVE: perder o XML
+// A NFS-e recupera o PDF pela CHAVE: perder o XML
 // não é definitivo. Por chave fala com o provedor (pede certificado); por XML é
 // render local (não pede).
 func TestPDFPorChaveEPorXML(t *testing.T) {

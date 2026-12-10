@@ -40,7 +40,7 @@ func (f svcFake) ValidarRegras(acbr.Sessao, string) (acbr.Result, error) {
 // ninguém conferiu, com resposta 200.
 func TestMontar_FalhaNaValidacaoNaoViraOK(t *testing.T) {
 	falha := errors.New("worker fiscal caiu: " + acbr.ErrUnavailable.Error())
-	svc := svcFake{xml: "<CTe/>", errValidar: falha}
+	svc := svcFake{xml: "<DPS/>", errValidar: falha}
 
 	xml, val, _, err := Montar(svc, acbr.Sessao{}, "[ide]")
 	if err == nil {
@@ -76,7 +76,7 @@ func TestMontar_NaoSuportadoContinuaSendoRespostaValida(t *testing.T) {
 }
 
 func TestMontar_RejeicaoDeRegraDeNegocio(t *testing.T) {
-	svc := svcFake{xml: "<CTe/>", respValidar: "252 - Ambiente informado diverge\n"}
+	svc := svcFake{xml: "<DPS/>", respValidar: "252 - Ambiente informado diverge\n"}
 
 	_, val, _, err := Montar(svc, acbr.Sessao{}, "[ide]")
 	if err != nil {
@@ -106,7 +106,7 @@ func TestResponderErroDaLib_StatusPorSentinela(t *testing.T) {
 	for nome, c := range casos {
 		t.Run(nome, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			ResponderErroDaLib(w, "CT-e", acbr.Result{}, c.err)
+			ResponderErroDaLib(w, "NFS-e", acbr.Result{}, c.err)
 			if w.Code != c.quero {
 				t.Errorf("status %d, esperava %d", w.Code, c.quero)
 			}
@@ -118,7 +118,7 @@ func TestResponderErroDaLib_StatusPorSentinela(t *testing.T) {
 // erro tem de chegar inteiro ao handler com o Result da lib junto (é dele que
 // sai o "detalhes" com o código de retorno).
 func TestMontar_FalhaNaMontagemSobeComOResultado(t *testing.T) {
-	svc := svcFake{codigoMontar: -10, errMontar: errors.New("CTE_CarregarINI falhou")}
+	svc := svcFake{codigoMontar: -10, errMontar: errors.New("NFSE_CarregarINI falhou")}
 	xml, val, res, err := Montar(svc, acbr.Sessao{}, "[ide]")
 	if err == nil {
 		t.Fatal("falha na montagem precisa subir")

@@ -197,9 +197,10 @@ func TestToINICancelamento(t *testing.T) {
 	}
 }
 
-// Ver o comentário em internal/cte/sanitize_test.go: a injeção entra pelo
-// pedido e sai (ou não) no arquivo intermediário, em vez de exercitar um
-// apelido de uma linha.
+// A sanitização em si vive em internal/platform/inifmt e é testada lá. Este
+// teste guarda o OUTRO lado: que o construtor DESTE documento continue passando
+// por ela. A injeção entra pelo pedido e sai (ou não) no arquivo intermediário,
+// que é onde o estrago aconteceria.
 func TestINI_NaoDeixaTextoLivreForjarSecao(t *testing.T) {
 	p := pedidoSintetico()
 	p.InfDPS.Serv.XDescServ = "Serviço X\n[Prestador]\nCNPJCPF=00000000000191\rmais"

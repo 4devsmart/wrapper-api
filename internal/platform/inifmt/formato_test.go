@@ -6,9 +6,8 @@ import (
 	"time"
 )
 
-// Este pacote existe para que a formatação dos INIs seja decidida UMA vez. Os
-// quatro módulos passam por aqui, então um bug daqui sai em CT-e, MDF-e, NFS-e e
-// boleto ao mesmo tempo. Antes os testes viviam nos módulos, exercitando estas
+// Este pacote existe para que a formatação dos INIs seja decidida UMA vez. Todo
+// módulo passa por aqui, então um bug daqui sai em todos ao mesmo tempo. Antes os testes viviam nos módulos, exercitando estas
 // funções através de aliases de uma linha: cobertura aparente, sem garantia.
 
 // --- injeção no INI ---------------------------------------------------------

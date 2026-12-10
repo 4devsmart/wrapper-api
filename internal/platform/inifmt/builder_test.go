@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-// Este construtor é usado pelos quatro documentos. Antes cada um tinha o seu,
-// idêntico, e um ajuste aqui precisava ser feito quatro vezes. Em troca da
-// centralização, um bug aqui sai nos quatro ao mesmo tempo: por isso o teste.
+// Este construtor é usado por todos os documentos. Antes cada um tinha o seu,
+// idêntico, e um ajuste aqui precisava ser feito em cada um. Em troca da
+// centralização, um bug aqui sai em todos ao mesmo tempo: por isso o teste.
 
 func TestBuilder_SecaoEPares(t *testing.T) {
 	var b Builder

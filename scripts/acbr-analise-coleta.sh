@@ -27,9 +27,8 @@ echo "$ACBR_REV" >/saida/rev-base.txt
 echo "$REV_ALVO" >/saida/rev-alvo.txt
 
 for caminho in \
-	Fontes/ACBrDFe/ACBrNFSeX Fontes/ACBrDFe/ACBrCTe Fontes/ACBrDFe/ACBrMDFe \
-	Fontes/ACBrBoleto Projetos/ACBrLib/Fontes/NFSe Projetos/ACBrLib/Fontes/CTe \
-	Projetos/ACBrLib/Fontes/MDFe Projetos/ACBrLib/Fontes/Boleto Projetos/ACBrLib/Fontes/Comum; do
+	Fontes/ACBrDFe/ACBrNFSeX Fontes/ACBrDFe/ACBrNFe \
+	Projetos/ACBrLib/Fontes/NFSe Projetos/ACBrLib/Fontes/NFe Projetos/ACBrLib/Fontes/Comum; do
 	nome="$(echo "$caminho" | tr '/' '_')"
 	tenta svn log $FLAGS -v -r "$((ACBR_REV + 1)):$REV_ALVO" "$URL/$caminho" >"/saida/log_$nome.txt"
 done

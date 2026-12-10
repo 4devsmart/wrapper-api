@@ -862,9 +862,7 @@ func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 
 // iniBuilder é o construtor compartilhado (internal/platform/inifmt) mais os
 // métodos de DOMÍNIO deste documento, logo abaixo. O núcleo (seção, par
-// chave=valor, datas no fuso do emitente) vive num lugar só: era o mesmo código
-// nos quatro documentos, e um ajuste na sanitização precisava ser feito quatro
-// vezes.
+// chave=valor, datas no fuso do emitente) vive num lugar só, fora do documento.
 type iniBuilder struct{ inifmt.Builder }
 
 // pessoaCommon escreve os campos comuns de prestador/tomador.

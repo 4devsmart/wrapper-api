@@ -9,14 +9,13 @@
 # --- artefatos nativos ------------------------------------------------------
 FROM --platform=linux/amd64 debian:bookworm-slim AS acbrlib
 WORKDIR /artifacts
-COPY acbr-libs/libacbrnfse64.so acbr-libs/libacbrcte64.so acbr-libs/libacbrmdfe64.so \
-     acbr-libs/libacbrnfe64.so acbr-libs/libacbrboleto64.so ./
+COPY acbr-libs/libacbrnfse64.so acbr-libs/libacbrnfe64.so ./
 COPY acbr-libs/schemas.tar.gz /tmp/schemas.tar.gz
 # Guard: um cache incompleto (download interrompido, ponteiro de LFS de um clone
 # antigo) embutiria lixo na imagem e daria SIGSEGV em runtime, longe da causa.
 # Falhar aqui custa segundos; falhar lá custa uma investigação.
 RUN set -eu; \
-    for f in libacbrnfse64.so libacbrcte64.so libacbrmdfe64.so libacbrnfe64.so libacbrboleto64.so; do \
+    for f in libacbrnfse64.so libacbrnfe64.so; do \
       if head -c 64 "$f" | grep -q 'git-lfs'; then \
         echo "ERRO: '$f' é um ponteiro Git LFS, não o binário." >&2; exit 1; fi; \
       if [ "$(stat -c%s "$f")" -lt 1000000 ]; then \
@@ -38,8 +37,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libglib2.0-0 libgtk2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=acbrlib /artifacts/libacbrnfse64.so /artifacts/libacbrcte64.so \
-     /artifacts/libacbrmdfe64.so /artifacts/libacbrnfe64.so /artifacts/libacbrboleto64.so /usr/lib/
+COPY --from=acbrlib /artifacts/libacbrnfse64.so /artifacts/libacbrnfe64.so /usr/lib/
 RUN ldconfig
 
 COPY go.mod ./
@@ -104,13 +102,10 @@ ENV OPENSSL_CONF=/etc/ssl/openssl-legacy.cnf
 # "Fontconfig error: No writable cache directories".
 ENV XDG_CACHE_HOME=/tmp/.cache
 
-COPY --from=acbrlib /artifacts/libacbrnfse64.so /artifacts/libacbrcte64.so \
-     /artifacts/libacbrmdfe64.so /artifacts/libacbrnfe64.so /artifacts/libacbrboleto64.so /usr/lib/
+COPY --from=acbrlib /artifacts/libacbrnfse64.so /artifacts/libacbrnfe64.so /usr/lib/
 RUN ldconfig
 
 COPY --from=acbrlib /artifacts/schemas/ /opt/acbr/schemas/
-COPY --from=acbrlib /artifacts/schemas-cte/ /opt/acbr/schemas-cte/
-COPY --from=acbrlib /artifacts/schemas-mdfe/ /opt/acbr/schemas-mdfe/
 COPY --from=acbrlib /artifacts/schemas-nfe/ /opt/acbr/schemas-nfe/
 
 COPY --from=gobuild /out/api /usr/local/bin/api

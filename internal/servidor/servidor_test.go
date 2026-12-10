@@ -80,18 +80,18 @@ func TestAPIExigeBearer(t *testing.T) {
 
 func TestModuloMontaSobSeuPrefixo(t *testing.T) {
 	m := &moduloFake{
-		nome:  "cte",
+		nome:  "nfse",
 		caps:  []string{"transmissao", "xml"},
 		rotas: []string{"POST /xml", "POST /transmissao", "POST /eventos/{tipo}"},
 	}
 	h := servir(t, cfgTeste(), m)
 
 	casos := map[string]int{
-		"/v1/cte/xml":                    http.StatusOK,
-		"/v1/cte/transmissao":            http.StatusOK,
-		"/v1/cte/eventos/carta-correcao": http.StatusOK,
-		"/v1/cte/inexistente":            http.StatusNotFound,
-		"/v1/mdfe/xml":                   http.StatusNotFound,
+		"/v1/nfse/xml":                  http.StatusOK,
+		"/v1/nfse/transmissao":          http.StatusOK,
+		"/v1/nfse/eventos/cancelamento": http.StatusOK,
+		"/v1/nfse/inexistente":          http.StatusNotFound,
+		"/v1/outro/xml":                 http.StatusNotFound,
 	}
 	for caminho, quer := range casos {
 		req := httptest.NewRequest(http.MethodPost, caminho, nil)
@@ -106,8 +106,8 @@ func TestModuloMontaSobSeuPrefixo(t *testing.T) {
 
 func TestCapacidadesAnunciaOsModulos(t *testing.T) {
 	h := servir(t, cfgTeste(),
-		&moduloFake{nome: "cte", caps: []string{"xml", "transmissao"}, rotas: []string{"POST /xml"}},
-		&moduloFake{nome: "mdfe", caps: []string{"xml"}, rotas: []string{"POST /xml"}},
+		&moduloFake{nome: "nfse", caps: []string{"xml", "transmissao"}, rotas: []string{"POST /xml"}},
+		&moduloFake{nome: "outro", caps: []string{"xml"}, rotas: []string{"POST /xml"}},
 	)
 	req := httptest.NewRequest(http.MethodGet, "/v1/capacidades", nil)
 	req.Header.Set("Authorization", "Bearer s3gr3d0")
@@ -129,8 +129,8 @@ func TestCapacidadesAnunciaOsModulos(t *testing.T) {
 	}
 	// Ordenado: capacidades são contrato público e não podem variar de ordem
 	// entre chamadas só porque o mapa iterou diferente.
-	if got := strings.Join(corpo.Modulos["cte"], ","); got != "transmissao,xml" {
-		t.Errorf("capacidades do cte = %q, quero ordenadas", got)
+	if got := strings.Join(corpo.Modulos["nfse"], ","); got != "transmissao,xml" {
+		t.Errorf("capacidades da nfse = %q, quero ordenadas", got)
 	}
 }
 
@@ -165,11 +165,11 @@ func TestReadyzSemWorkerEhIndisponivel(t *testing.T) {
 func TestCorpoAcimaDoTetoEhRecusado(t *testing.T) {
 	cfg := cfgTeste()
 	cfg.MaxBodyBytes = 32
-	m := &moduloFake{nome: "cte", rotas: []string{"POST /xml"}}
+	m := &moduloFake{nome: "nfse", rotas: []string{"POST /xml"}}
 	m.rotas = []string{"POST /xml"}
 	h := Novo(cfg, &acbr.Servicos{}, &moduloEco{moduloFake: *m}).Handler()
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/cte/xml", strings.NewReader(strings.Repeat("x", 1024)))
+	req := httptest.NewRequest(http.MethodPost, "/v1/nfse/xml", strings.NewReader(strings.Repeat("x", 1024)))
 	req.Header.Set("Authorization", "Bearer s3gr3d0")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -201,7 +201,7 @@ func (m *moduloEco) Registrar(r modulo.Router) {
 // self-hosted não é segredo, e ter a referência à mão é o que torna o serviço
 // consumível. Exigir token aqui só atrapalha quem está integrando.
 func TestDocsNaoExigemToken(t *testing.T) {
-	h := servir(t, cfgTeste(), &moduloFake{nome: "cte", caps: []string{"xml"}, rotas: []string{"POST /xml"}})
+	h := servir(t, cfgTeste(), &moduloFake{nome: "nfse", caps: []string{"xml"}, rotas: []string{"POST /xml"}})
 	for _, caminho := range []string{"/openapi.yaml", "/docs"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, caminho, nil))
@@ -222,8 +222,8 @@ func TestSpecEhServidaEIntegra(t *testing.T) {
 		t.Errorf("Content-Type = %q", ct)
 	}
 	for _, quero := range []string{
-		"openapi: 3.1.0", "/v1/cte/xml:", "/v1/cte/transmissao:",
-		"/v1/mdfe/xml:", "/v1/nfse/consulta-dps:", "/v1/boletos/pdf:",
+		"openapi: 3.1.0", "/v1/nfse/xml:", "/v1/nfse/transmissao:",
+		"/v1/nfse/consulta-dps:", "/v1/nfse/municipios/{codigo}:",
 		"desfecho_indeterminado",
 	} {
 		if !strings.Contains(corpo, quero) {
@@ -306,7 +306,7 @@ func TestSpecCarregaAIntroducao(t *testing.T) {
 	spec := string(api.OpenAPI())
 	for _, quero := range []string{
 		"Gerar e transmitir", "desfecho_indeterminado",
-		"Guarde o `xml_proc_b64`", "não marcam", "serviço Docker",
+		"Guarde o XML autorizado", "não marcam", "serviço Docker",
 	} {
 		if !strings.Contains(spec, quero) {
 			t.Errorf("info.description da spec não menciona %q", quero)
@@ -350,13 +350,11 @@ func TestCSSDaPaginaNaoAtropelaOSwagger(t *testing.T) {
 func TestSpecPublicaEnumsEFormatos(t *testing.T) {
 	spec := string(api.OpenAPI())
 	for _, quero := range []string{
-		"1 = Produção; 2 = Homologação",          // tpAmb
-		"0 = Normal; 1 = Subcontratação",         // tpServ do CT-e
-		"01 = Rodoviário",                        // modal
-		"1 = Prestador de serviço de transporte", // tpEmit do MDF-e
-		"format: date-time",                      // dhEmi
-		"format: date",                           // dCompet
-		"a entrada é um instante e é convertida", // semântica do offset
+		"1 = Produção; 2 = Homologação",                 // tpAmb
+		"1 = Prestador; 2 = Tomador; 3 = Intermediário", // tpEmit
+		"1 = Não optante",                               // opSimpNac
+		"format: date",                                  // dCompet
+		"a entrada é um instante e é convertida",        // semântica do offset
 	} {
 		if !strings.Contains(spec, quero) {
 			t.Errorf("a spec não publica %q", quero)

@@ -17,7 +17,7 @@ import (
 	"github.com/4devsmart/wrapper-api/internal/platform/config"
 )
 
-// servicoFake embute indisponivel (que já satisfaz as quatro interfaces) e
+// servicoFake embute indisponivel (que já satisfaz a interface de serviço) e
 // sobrescreve apenas o que o teste exercita.
 type servicoFake struct {
 	indisponivel
@@ -55,9 +55,9 @@ func (f *servicoFake) Emitir(t Sessao, ini string) (Result, error) {
 
 func (f *servicoFake) Version() (string, error) { return f.versaoFake, nil }
 
-// servicosFake monta um *Servicos com o mesmo fake nos quatro serviços.
+// servicosFake monta um *Servicos com o fake no serviço da NFS-e.
 func servicosFake(f *servicoFake) *Servicos {
-	return &Servicos{NFSe: f, CTe: f, MDFe: f, Boleto: f}
+	return &Servicos{NFSe: f}
 }
 
 // clienteDe monta o binding remoto apontando para um endereço de worker.
@@ -224,7 +224,7 @@ func TestPool_LimitaChamadasSimultaneas(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := svc.CTe.Emitir(Sessao{}, "[infCTe]"); err != nil {
+			if _, err := svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]"); err != nil {
 				t.Errorf("Emitir concorrente falhou: %v", err)
 			}
 		}()
@@ -245,7 +245,7 @@ func TestRemoto_BackendEVersao(t *testing.T) {
 	if b := svc.NFSe.Backend(); b != "worker" {
 		t.Errorf("Backend do binding remoto deveria ser 'worker', veio %q", b)
 	}
-	v, err := svc.MDFe.Version()
+	v, err := svc.NFSe.Version()
 	if err != nil {
 		t.Fatalf("Version falhou: %v", err)
 	}
@@ -298,7 +298,7 @@ func TestPool_EsperaNaFilaNaoEncurtaAChamada(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := svc.CTe.Emitir(Sessao{}, "[infCTe]"); err != nil {
+			if _, err := svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]"); err != nil {
 				t.Errorf("Emitir falhou por ter esperado na fila: %v", err)
 			}
 		}()
@@ -316,7 +316,7 @@ func TestPool_FilaEsgotadaNaoViraIndeterminado(t *testing.T) {
 	})
 	<-p.livres // a única vaga fica ocupada até o fim do teste
 
-	_, err := p.chamar(Pedido{Servico: ServicoCTe, Metodo: "Emitir"})
+	_, err := p.chamar(Pedido{Servico: ServicoNFSe, Metodo: "Emitir"})
 	if !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrIndeterminado) {
 		t.Errorf("quero ErrUnavailable, veio: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestRemoto_SaudavelNaoDisputaAVaga(t *testing.T) {
 	emitindo := make(chan struct{})
 	go func() {
 		defer close(emitindo)
-		_, _ = svc.CTe.Emitir(Sessao{}, "[infCTe]")
+		_, _ = svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]")
 	}()
 	time.Sleep(30 * time.Millisecond)
 
@@ -408,7 +408,7 @@ func TestReciclagemDesligadaPorPadrao(t *testing.T) {
 	svc := clienteDe(t, ts.URL, 1, 5*time.Second)
 
 	for i := 0; i < 5; i++ {
-		if _, err := svc.CTe.Emitir(Sessao{}, "[infCTe]"); err != nil {
+		if _, err := svc.NFSe.Emitir(Sessao{}, "[IdentificacaoNFSe]"); err != nil {
 			t.Fatalf("chamada %d: %v", i, err)
 		}
 	}
@@ -429,10 +429,7 @@ func TestDespachoCobreTodasAsInterfaces(t *testing.T) {
 	locais := map[string]bool{"Backend": true, "Close": true}
 
 	casos := map[string]reflect.Type{
-		ServicoNFSe:   reflect.TypeOf((*NFSeServico)(nil)).Elem(),
-		ServicoCTe:    reflect.TypeOf((*CTeServico)(nil)).Elem(),
-		ServicoMDFe:   reflect.TypeOf((*MDFeServico)(nil)).Elem(),
-		ServicoBoleto: reflect.TypeOf((*BoletoServico)(nil)).Elem(),
+		ServicoNFSe: reflect.TypeOf((*NFSeServico)(nil)).Elem(),
 	}
 	svc := servicosFake(&servicoFake{})
 	for servico, tipo := range casos {
@@ -483,16 +480,16 @@ func (f *fluxoFake) ValidarRegras(_ Sessao, ini string) (Result, error) {
 
 func TestRPC_GerarETransmitirAtravessamOWorker(t *testing.T) {
 	f := &fluxoFake{
-		resMontar:     Result{Codigo: 0, XML: "<CTe><infCte Id=\"CTe35...\"/></CTe>"},
-		resTransmitir: Result{Codigo: 0, Resposta: "cStat=100", XML: "<cteProc/>"},
+		resMontar:     Result{Codigo: 0, XML: "<DPS><infDPS Id=\"DPS35...\"/></DPS>"},
+		resTransmitir: Result{Codigo: 0, Resposta: "cStat=100", XML: "<NFSe/>"},
 	}
-	ts := httptest.NewServer(handlerDeTeste(&Servicos{NFSe: f, CTe: f, MDFe: f, Boleto: f}, 1))
+	ts := httptest.NewServer(handlerDeTeste(&Servicos{NFSe: f}, 1))
 	t.Cleanup(ts.Close)
-	cli := clienteDe(t, ts.URL, 1, 5*time.Second).CTe
+	cli := clienteDe(t, ts.URL, 1, 5*time.Second).NFSe
 
 	// Gerar: monta e valida SEM certificado. É o que permite testar a camada de
 	// montagem: o ativo real do projeto, sem um .pfx no repositório.
-	res, err := cli.MontarXML(Sessao{CNPJ: "12345678000199"}, "[infCTe]\nversao=4.00")
+	res, err := cli.MontarXML(Sessao{CNPJ: "12345678000199"}, "[IdentificacaoNFSe]\nNumero=1")
 	if err != nil {
 		t.Fatalf("MontarXML: %v", err)
 	}
@@ -514,7 +511,7 @@ func TestRPC_GerarETransmitirAtravessamOWorker(t *testing.T) {
 	if f.transmitirTn.PFXBase64 != "cGZ4" || f.transmitirTn.SenhaPFX != "s3nh4" {
 		t.Errorf("certificado não chegou à transmissão: %+v", f.transmitirTn)
 	}
-	if res.XML != "<cteProc/>" || res.Resposta != "cStat=100" {
+	if res.XML != "<NFSe/>" || res.Resposta != "cStat=100" {
 		t.Errorf("resposta da transmissão incompleta: %+v", res)
 	}
 }
@@ -524,7 +521,7 @@ func TestRPC_GerarETransmitirAtravessamOWorker(t *testing.T) {
 // depois). A sentinela tem de sobreviver ao JSON do RPC.
 func TestRPC_NaoSuportadoNaoViraIndisponivel(t *testing.T) {
 	f := &fluxoFake{errValidar: ErrNaoSuportado}
-	ts := httptest.NewServer(handlerDeTeste(&Servicos{NFSe: f, CTe: f, MDFe: f, Boleto: f}, 1))
+	ts := httptest.NewServer(handlerDeTeste(&Servicos{NFSe: f}, 1))
 	t.Cleanup(ts.Close)
 
 	_, err := clienteDe(t, ts.URL, 1, 5*time.Second).NFSe.ValidarRegras(Sessao{}, "[DPS]")
@@ -551,7 +548,7 @@ func TestTransmitir_QuedaNoMeioNaoAutorizaRepetir(t *testing.T) {
 	}))
 	t.Cleanup(ts.Close)
 
-	_, err := clienteDe(t, ts.URL, 1, 5*time.Second).CTe.Transmitir(Sessao{}, "<CTe/>")
+	_, err := clienteDe(t, ts.URL, 1, 5*time.Second).NFSe.Transmitir(Sessao{}, "<DPS/>")
 	if err == nil {
 		t.Fatal("esperava erro")
 	}
@@ -585,9 +582,9 @@ func TestQuedaEmMetodoLocalNaoViraIndeterminado(t *testing.T) {
 
 	svc := clienteDe(t, ts.URL, 1, 5*time.Second)
 	for nome, chamada := range map[string]func() error{
-		"MontarXML":     func() error { _, err := svc.CTe.MontarXML(Sessao{}, "[ide]"); return err },
-		"ValidarRegras": func() error { _, err := svc.CTe.ValidarRegras(Sessao{}, "[ide]"); return err },
-		"RenderizarPDF": func() error { _, err := svc.CTe.RenderizarPDF(Sessao{}, "<CTe/>"); return err },
+		"MontarXML":     func() error { _, err := svc.NFSe.MontarXML(Sessao{}, "[ide]"); return err },
+		"ValidarRegras": func() error { _, err := svc.NFSe.ValidarRegras(Sessao{}, "[ide]"); return err },
+		"RenderizarPDF": func() error { _, err := svc.NFSe.RenderizarPDF(Sessao{}, "<NFSe/>"); return err },
 	} {
 		t.Run(nome, func(t *testing.T) {
 			err := chamada()

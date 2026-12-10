@@ -47,7 +47,7 @@ func (e *espiao) Version() (string, error) {
 	return "1.0", nil
 }
 
-// Servico (comum a NFS-e, CT-e e MDF-e).
+// Servico.
 func (e *espiao) Emitir(t Sessao, ini string) (Result, error) {
 	return e.reg("Emitir", t, ini)
 }
@@ -102,48 +102,15 @@ func (e *espiao) ConsultarLoteRps(t Sessao, protocolo, numLote string) (Result, 
 	return e.reg("ConsultarLoteRps", t, protocolo, numLote)
 }
 
-// CT-e e MDF-e.
-func (e *espiao) CartaCorrecao(t Sessao, ini string) (Result, error) {
-	return e.reg("CartaCorrecao", t, ini)
-}
-func (e *espiao) Encerrar(t Sessao, ini string) (Result, error) {
-	return e.reg("Encerrar", t, ini)
-}
 func (e *espiao) EnviarEvento(t Sessao, ini string) (Result, error) {
 	return e.reg("EnviarEvento", t, ini)
-}
-func (e *espiao) StatusServico(t Sessao) (Result, error) {
-	return e.reg("StatusServico", t)
-}
-func (e *espiao) ConsultaCadastro(t Sessao, uf, doc string, ehIE bool) (Result, error) {
-	return e.reg("ConsultaCadastro", t, uf, doc, ehIE)
-}
-func (e *espiao) ConsultaNaoEncerrados(t Sessao, cnpj string) (Result, error) {
-	return e.reg("ConsultaNaoEncerrados", t, cnpj)
-}
-func (e *espiao) SalvarEventoPDF(t Sessao, xmlDoc, xmlEvento string) (Result, error) {
-	return e.reg("SalvarEventoPDF", t, xmlDoc, xmlEvento)
-}
-
-// Boleto.
-func (e *espiao) GerarPDF(t Sessao, ini string) (Result, error) {
-	return e.reg("GerarPDF", t, ini)
-}
-func (e *espiao) GerarRemessa(t Sessao, ini string, numArquivo int) (Result, error) {
-	return e.reg("GerarRemessa", t, ini, numArquivo)
-}
-func (e *espiao) LerRetorno(t Sessao, configINI, retorno string) (Result, error) {
-	return e.reg("LerRetorno", t, configINI, retorno)
-}
-func (e *espiao) Registrar(t Sessao, op BoletoOnline) (Result, error) {
-	return e.reg("Registrar", t, op)
 }
 
 // --- o teste ----------------------------------------------------------------
 
 func TestDespacho_CadaMetodoChegaComOsArgumentosCertos(t *testing.T) {
 	e := &espiao{}
-	ts := httptest.NewServer(handlerDeTeste(&Servicos{NFSe: e, CTe: e, MDFe: e, Boleto: e}, 1))
+	ts := httptest.NewServer(handlerDeTeste(&Servicos{NFSe: e}, 1))
 	t.Cleanup(ts.Close)
 	svc := newRemotos(config.ACBr{Workers: []string{ts.URL}, WorkerSlots: 1, WorkerTimeout: 5 * time.Second})
 
@@ -155,9 +122,6 @@ func TestDespacho_CadaMetodoChegaComOsArgumentosCertos(t *testing.T) {
 		iface   reflect.Type
 	}{
 		{ServicoNFSe, svc.NFSe, reflect.TypeOf((*NFSeServico)(nil)).Elem()},
-		{ServicoCTe, svc.CTe, reflect.TypeOf((*CTeServico)(nil)).Elem()},
-		{ServicoMDFe, svc.MDFe, reflect.TypeOf((*MDFeServico)(nil)).Elem()},
-		{ServicoBoleto, svc.Boleto, reflect.TypeOf((*BoletoServico)(nil)).Elem()},
 	}
 
 	conferidos := 0
@@ -194,7 +158,7 @@ func TestDespacho_CadaMetodoChegaComOsArgumentosCertos(t *testing.T) {
 		}
 	}
 	// Se a varredura parar de encontrar métodos, o teste passaria vazio.
-	if conferidos < 30 {
+	if conferidos < 15 {
 		t.Errorf("só %d métodos conferidos; a varredura das interfaces quebrou", conferidos)
 	}
 }
@@ -228,11 +192,6 @@ func sentinela(t *testing.T, tipo reflect.Type, pos int) reflect.Value {
 			NumeroNFSe: "n-1", SerieNFSe: "s-2", CodigoCancelamento: "c-3",
 			MotivoCancelamento: "m-4", NumeroLote: "l-5", CodigoVerificacao: "v-6",
 		})
-	case reflect.TypeOf(BoletoOnline{}):
-		return reflect.ValueOf(BoletoOnline{
-			INI:      "ini-1",
-			Operacao: 2, CertCRT: []byte("crt"), CertKEY: []byte("key"),
-		})
 	}
 	switch tipo.Kind() {
 	case reflect.String:
@@ -262,9 +221,6 @@ func TestMetodosLocais_TodosExistemNasInterfaces(t *testing.T) {
 	daInterface := map[string]bool{}
 	for _, tipo := range []reflect.Type{
 		reflect.TypeOf((*NFSeServico)(nil)).Elem(),
-		reflect.TypeOf((*CTeServico)(nil)).Elem(),
-		reflect.TypeOf((*MDFeServico)(nil)).Elem(),
-		reflect.TypeOf((*BoletoServico)(nil)).Elem(),
 	} {
 		for i := range tipo.NumMethod() {
 			daInterface[tipo.Method(i).Name] = true

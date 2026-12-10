@@ -1,10 +1,10 @@
 // Package acbr é o binding para as ACBrLib (bibliotecas fiscais brasileiras,
 // ABI C, compiladas em Free Pascal), na variante MultiThread (MT).
 //
-// Multi-serviço: cada documento (NFSe/CTe/MDFe) é uma .so e uma API separadas
-// (NFSE_*/libacbrnfse64, CTE_*/libacbrcte64, MDFE_*/libacbrmdfe64), mas todas
-// compartilham o mesmo padrão de sessão MT (Inicializar → config → CarregarINI
-// → operar → Finalizar). A fachada expõe um Servico por documento.
+// Cada documento é uma .so e uma API separadas (hoje só a NFS-e:
+// NFSE_*/libacbrnfse64), todas com o mesmo padrão de sessão MT (Inicializar →
+// config → CarregarINI → operar → Finalizar). A fachada expõe um Servico por
+// documento.
 //
 // Duas implementações selecionadas por build tag:
 //
@@ -33,8 +33,7 @@ var ErrIndeterminado = errors.New("resultado indeterminado: a operação pode te
 
 // ErrNaoSuportado marca a operação que a lib não expõe PARA AQUELE DOCUMENTO:
 // não é falta da lib, é falta da função. O caso concreto é ValidarRegras na
-// NFS-e: o ACBrNFSeX não exporta validação de regras de negócio, enquanto CT-e e
-// MDF-e exportam. Distinta de ErrUnavailable de propósito: ali a lib não está
+// NFS-e: o ACBrNFSeX não exporta validação de regras de negócio. Distinta de ErrUnavailable de propósito: ali a lib não está
 // disponível (503); aqui ela está, e a operação é que não existe (422).
 var ErrNaoSuportado = errors.New("operação não suportada por este documento")
 
@@ -76,12 +75,11 @@ type Result struct {
 	Codigo   int
 	Resposta string
 	XML      string // XML do documento (preenchido na emissão bem-sucedida)
-	PDF      []byte // PDF (DANFSE/DACTE/DAMDFE) preenchido quando gerado
+	PDF      []byte // PDF (DANFSE) preenchido quando gerado
 }
 
 // Servico é a fachada comum de um documento fiscal. Cada operação recebe a
-// Sessao e abre um handle próprio da lib. NFSe e CTe usam exatamente este
-// conjunto; o MDFe o estende.
+// Sessao e abre um handle próprio da lib. NFSeServico o estende.
 type Servico interface {
 	// Backend descreve a implementação ativa ("stub" ou "cgo").
 	Backend() string
@@ -119,7 +117,7 @@ type Servico interface {
 	// Cancelar envia o evento de cancelamento. Recebe o INI do evento.
 	Cancelar(t Sessao, ini string) (Result, error)
 	// ObterPDF retorna o PDF (base64) da representação gráfica pela chave
-	// (DANFSE/DACTE/DAMDFE).
+	// (DANFSE).
 	ObterPDF(t Sessao, chave string) (Result, error)
 	// RenderizarPDF gera a representação gráfica a partir do XML JÁ AUTORIZADO
 	// (CarregarXML → SalvarPDF), fora do fluxo de emissão.
@@ -167,9 +165,8 @@ type NFSeServico interface {
 	// chave DA DPS: a que a geração devolve, antes de qualquer transmissão.
 	//
 	// É a recuperação da NFS-e: sem estado no servidor, um envio cujo desfecho se
-	// perdeu só é resolvível perguntando ao ADN se aquela DPS virou nota. É o
-	// análogo do Consultar por chave do CT-e, e a razão de a geração devolver o
-	// identificador da DPS.
+	// perdeu só é resolvível perguntando ao ADN se aquela DPS virou nota. É a
+	// razão de a geração devolver o identificador da DPS.
 	ConsultarDPSPorChave(t Sessao, chaveDPS string) (Result, error)
 	// ConsultarPorNumero consulta a NFS-e pelo número (paginação por pagina≥1).
 	ConsultarPorNumero(t Sessao, numero string, pagina int) (Result, error)
@@ -194,96 +191,16 @@ type SubstituicaoNFSe struct {
 	CodigoVerificacao  string
 }
 
-// MDFeServico estende Servico com o encerramento e os demais eventos do MDF-e.
-type MDFeServico interface {
-	Servico
-	// Encerrar envia o evento de encerramento do MDF-e. Recebe o INI do evento.
-	Encerrar(t Sessao, ini string) (Result, error)
-	// EnviarEvento transmite um evento genérico do MDF-e (inclusão de condutor/
-	// DF-e, etc.) a partir do INI indexado ([EVENTO001]). Mesmo mecanismo do
-	// Encerrar/Cancelar (MDFE_CarregarEventoINI + MDFE_EnviarEvento).
-	EnviarEvento(t Sessao, ini string) (Result, error)
-	// StatusServico consulta o status do serviço da SEFAZ (MDFE_StatusServico).
-	StatusServico(t Sessao) (Result, error)
-	// ConsultaNaoEncerrados lista os MDF-e do CNPJ ainda não encerrados
-	// (MDFE_ConsultaMDFeNaoEnc): útil para conformidade antes de emitir novos.
-	ConsultaNaoEncerrados(t Sessao, cnpj string) (Result, error)
-	// SalvarEventoPDF gera o DAMDFE do evento (PDF em Result.PDF) a partir do XML
-	// do MDF-e + o XML do evento. Render FortesReport (gtk2+Xvfb), como o DANFSE.
-	SalvarEventoPDF(t Sessao, xmlDoc, xmlEvento string) (Result, error)
-}
-
-// CTeServico estende Servico com a Carta de Correção (CC-e, tpEvento 110110).
-// O INI segue o formato INDEXADO de evento ([EVENTO001]+[DETEVENTO001..]).
-type CTeServico interface {
-	Servico
-	// CartaCorrecao envia a CC-e. Recebe o INI do evento (mesmo mecanismo do
-	// Cancelar: CTE_CarregarEventoINI + CTE_EnviarEvento).
-	CartaCorrecao(t Sessao, ini string) (Result, error)
-	// EnviarEvento transmite um evento genérico do CT-e (EPEC, comprovante de
-	// entrega, etc.) a partir do INI indexado. Mesmo mecanismo do CartaCorrecao.
-	EnviarEvento(t Sessao, ini string) (Result, error)
-	// StatusServico consulta o status do serviço da SEFAZ (CTE_StatusServico).
-	StatusServico(t Sessao) (Result, error)
-	// ConsultaCadastro consulta o cadastro de um contribuinte na UF. ehIE=true
-	// quando nDocumento é Inscrição Estadual; senão é CNPJ/CPF.
-	ConsultaCadastro(t Sessao, uf, nDocumento string, ehIE bool) (Result, error)
-	// SalvarEventoPDF gera o DACTE do evento (PDF em Result.PDF) a partir do XML
-	// do CT-e + o XML do evento. Render FortesReport (gtk2+Xvfb), como o DACTE.
-	SalvarEventoPDF(t Sessao, xmlDoc, xmlEvento string) (Result, error)
-}
-
-// BoletoServico é o binding do boleto bancário (não-fiscal): geração do
-// boleto/PDF a partir de um INI combinado ([Cedente]/[Conta]/[Banco]/[TituloN]).
-// Não tem o ciclo SEFAZ: é integração bancária; o banco é só config.
-type BoletoServico interface {
-	Backend() string
-	Version() (string, error)
-	// GerarPDF carrega o INI (config + títulos) e devolve o PDF do boleto (base64
-	// decodificado em Result.PDF). Geração offline, não fala com o banco.
-	GerarPDF(t Sessao, ini string) (Result, error)
-	// GerarRemessa carrega o INI (config + títulos) e gera o arquivo de remessa
-	// CNAB (texto em Result.Resposta). numArquivo = sequencial da remessa.
-	GerarRemessa(t Sessao, ini string, numArquivo int) (Result, error)
-	// LerRetorno processa um arquivo de retorno CNAB (conteúdo cru) usando a
-	// config do banco (configINI) e devolve o retorno parseado como INI
-	// (títulos + ocorrências) em Result.Resposta.
-	LerRetorno(t Sessao, configINI, retornoConteudo string) (Result, error)
-	// Registrar registra o(s) boleto(s) ONLINE via API do banco,
-	// usando op.INI (títulos+config) e op.Operacao.
-	Registrar(t Sessao, op BoletoOnline) (Result, error)
-	Close() error
-}
-
-// BoletoOnline reúne os parâmetros da integração ONLINE com a API do banco
-// , evitando passar crt/key/operacao posicionais.
-type BoletoOnline struct {
-	INI      string // Registrar: config + títulos a registrar/baixar
-	Operacao int    // Registrar: 0=incluir, 2=baixar
-	CertCRT  []byte // certificado mTLS (.crt): pode ser nil
-	CertKEY  []byte // chave privada mTLS (.key): pode ser nil
-}
-
-// String e LogValue redigem o tipo inteiro. O INI carrega as
-// credenciais de webservice do banco (ClientID, ClientSecret) em texto, e
-// CertKEY é a chave PRIVADA do mTLS: nenhum deles pode aparecer num log.
-func (o BoletoOnline) String() string { return "BoletoOnline{redigido}" }
-
-func (o BoletoOnline) LogValue() slog.Value { return slog.StringValue("BoletoOnline{redigido}") }
-
 // Servicos agrupa os bindings por documento. Campos podem apontar para stubs
 // (lib indisponível) sem afetar os demais.
 type Servicos struct {
-	NFSe   NFSeServico
-	CTe    CTeServico
-	MDFe   MDFeServico
-	Boleto BoletoServico
+	NFSe NFSeServico
 }
 
 // Close libera os recursos de todos os serviços.
 func (s *Servicos) Close() error {
 	var firstErr error
-	closers := []interface{ Close() error }{s.NFSe, s.CTe, s.MDFe, s.Boleto}
+	closers := []interface{ Close() error }{s.NFSe}
 	for _, sv := range closers {
 		if sv == nil {
 			continue

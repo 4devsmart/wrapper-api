@@ -8,10 +8,10 @@ import (
 
 // Builder acumula o arquivo intermediário que a biblioteca fiscal consome.
 //
-// Os quatro documentos escreviam o MESMO construtor, copiado: seção, par
+// Cada documento escrevia o MESMO construtor, copiado: seção, par
 // chave=valor, variantes opcionais, e as datas no fuso do emitente. Copiado
-// quatro vezes, um ajuste na sanitização ou no formato de data precisava ser
-// feito quatro vezes, e a chance de esquecer uma é a chance de um documento
+// em cada um, um ajuste na sanitização ou no formato de data precisava ser
+// feito várias vezes, e a chance de esquecer uma é a chance de um documento
 // sair diferente dos outros sem ninguém notar. As diferenças de DOMÍNIO
 // continuam em cada pacote, que é onde elas significam alguma coisa.
 type Builder struct {

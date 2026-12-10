@@ -22,7 +22,7 @@ func TestSemDetalheDeImplementacao_ApartesInternos(t *testing.T) {
 		"Peso da carga (em quilogramas).": "Peso da carga (em quilogramas).",
 
 		// Citação de arquivo-fonte da biblioteca.
-		"O grupo saiu do layout na 4.00 (pcteCTeW.pas:3309).": "O grupo saiu do layout na 4.00.",
+		"O grupo saiu do layout na 1.01 (ACBrNFSeX.LerIni.pas:3309).": "O grupo saiu do layout na 1.01.",
 	}
 	for entrada, quero := range casos {
 		if got := semDetalheDeImplementacao(entrada); got != quero {
@@ -33,8 +33,8 @@ func TestSemDetalheDeImplementacao_ApartesInternos(t *testing.T) {
 
 func TestSemDetalheDeImplementacao_NomeDoProdutoDeOrigem(t *testing.T) {
 	casos := map[string]string{
-		"PedidoEmissao é o CT-e a ser gerado, no contrato da Nuvem Fiscal / ACBr.API.": "PedidoEmissao é o CT-e a ser gerado.",
-		"DPSPedido é o corpo de emissão (estilo Nuvem Fiscal: POST /v1/nfse/xml).":     "DPSPedido é o corpo de emissão.",
+		"DPSPedido é a DPS a ser gerada, no contrato da Nuvem Fiscal / ACBr.API.":  "DPSPedido é a DPS a ser gerada.",
+		"DPSPedido é o corpo de emissão (estilo Nuvem Fiscal: POST /v1/nfse/xml).": "DPSPedido é o corpo de emissão.",
 	}
 	for entrada, quero := range casos {
 		if got := semDetalheDeImplementacao(entrada); got != quero {
@@ -88,18 +88,18 @@ func TestRemoverApartesInternos_ParenteseSemFecho(t *testing.T) {
 	}
 }
 
-// O schema publicado se chama CteDocumento; a descrição não pode se apresentar
-// como PedidoEmissao, que é nome que só existe no nosso código.
+// O schema publicado se chama NfseDocumento; a descrição não pode se apresentar
+// como DPSPedido, que é nome que só existe no nosso código.
 func TestSemNomeDoTipoGo(t *testing.T) {
 	casos := []struct {
 		doc, tipoGo, publicado, quero string
 	}{
-		{"PedidoEmissao é o CT-e a ser gerado.", "PedidoEmissao", "CteDocumento", "O CT-e a ser gerado."},
-		{"Ide é a identificação do documento.", "Ide", "CteIde", "A identificação do documento."},
+		{"DPSPedido é a DPS a ser gerada.", "DPSPedido", "NfseDocumento", "A DPS a ser gerada."},
+		{"Ide é a identificação do documento.", "Ide", "NfseIde", "A identificação do documento."},
 		// Quando o nome bate com o publicado, a frase fica: o leitor reconhece.
 		{"Erro é o envelope de erro.", "Erro", "Erro", "Erro é o envelope de erro."},
 		// Verbo fora da lista de definição: o nome é conteúdo, não convenção.
-		{"Emit informa o emitente do documento.", "Emit", "CteEmit", "Emit informa o emitente do documento."},
+		{"Emit informa o emitente do documento.", "Emit", "NfseEmit", "Emit informa o emitente do documento."},
 		// Campo: qualquer identificador na abertura sai (tipoGo vazio).
 		{"ExigibilidadeISS é campo do padrão ABRASF.", "", "exigibilidadeISS", "Campo do padrão ABRASF."},
 		{"", "X", "Y", ""},
@@ -114,10 +114,10 @@ func TestSemNomeDoTipoGo(t *testing.T) {
 // Só a frase de abertura sai. Um comentário que é UMA frase e nada mais fica
 // como está: sem ele a descrição some.
 func TestSemNomeDoTipoGo_NaoEsvaziaADescricao(t *testing.T) {
-	if got := semNomeDoTipoGo("Sacado é o pagador.", "Sacado", "BoletoSacado"); got != "O pagador." {
+	if got := semNomeDoTipoGo("Tomador é o contratante.", "Tomador", "NfseTomador"); got != "O contratante." {
 		t.Errorf("got %q", got)
 	}
-	if got := semNomeDoTipoGo("Sacado é", "Sacado", "BoletoSacado"); got != "Sacado é" {
+	if got := semNomeDoTipoGo("Tomador é", "Tomador", "NfseTomador"); got != "Tomador é" {
 		t.Errorf("frase sem resto deveria ficar intacta, got %q", got)
 	}
 }

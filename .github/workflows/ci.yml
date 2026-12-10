@@ -85,11 +85,9 @@ jobs:
         run: make acbr-libs-baixar
       # Este job pega o que o job acima NÃO pega: assinatura C errada no header.
       # Um argumento a menos desloca os registradores e vira corrupção de memória
-      # em runtime, já aconteceu com CTE_Enviar.
+      # em runtime (já aconteceu, com o CTE_Enviar de quando havia CT-e).
       - run: make test-cgo
       - run: make build-cgo
-      # Um bump do ACBr pode trocar os XSD sem nenhum teste de Go perceber.
-      - run: make enums-conferir
 
   govulncheck:
     name: govulncheck (CVEs alcançadas pelo código)

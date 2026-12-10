@@ -26,7 +26,7 @@ ARQ = "api/openapi.yaml"
 # ACBr, e um arquivo .pas da biblioteca não ajuda ninguém a preencher um campo.
 RE_INTERNO = re.compile(r"(?i)\bACBr|\bNuvem Fiscal\b|\.pas\b|\bACBrLib")
 
-# Abertura no estilo godoc ("PedidoEmissao é o CT-e..."): o identificador Go não
+# Abertura no estilo godoc ("DPSPedido é a DPS..."): o identificador Go não
 # existe do lado de fora.
 RE_ABERTURA_GO = re.compile(
     r"^([A-Z][A-Za-z0-9]*) (?:é|são|representa|espelha|reúne|agrega|descreve|"

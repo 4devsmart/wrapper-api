@@ -1,20 +1,20 @@
 // Package modulo define a fronteira entre o servidor HTTP e cada documento
-// fiscal (CT-e, MDF-e, NFS-e, boletos).
+// fiscal (hoje, a NFS-e).
 //
 // A regra que este pacote existe para tornar verificável: o servidor não conhece
-// documento fiscal, e um módulo não conhece outro módulo. Tudo que o CT-e
-// precisa saber sobre HTTP mora em internal/cte/http.go; tudo que o servidor
-// sabe sobre CT-e é o que está aqui: um nome e um conjunto de rotas.
+// documento fiscal, e um módulo não conhece outro módulo. Tudo que a NFS-e
+// precisa saber sobre HTTP mora em internal/nfse/http.go; tudo que o servidor
+// sabe sobre a NFS-e é o que está aqui: um nome e um conjunto de rotas.
 //
-// Sem isso, adicionar um campo de CT-e volta a tocar dois pacotes (foi assim no
+// Sem isso, adicionar um campo de um documento volta a tocar dois pacotes (foi assim no
 // projeto de origem, onde um único handlers.go de 45 KB atendia todos os
 // documentos).
 package modulo
 
 import "net/http"
 
-// Router registra rotas JÁ SOB o prefixo do módulo. Um módulo chamado "cte"
-// que registra "POST /xml" atende POST /v1/cte/xml: ele nunca escreve o
+// Router registra rotas JÁ SOB o prefixo do módulo. Um módulo chamado "nfse"
+// que registra "POST /xml" atende POST /v1/nfse/xml: ele nunca escreve o
 // prefixo, então renomear a versão da API ou o caminho base não toca módulo
 // nenhum.
 //
@@ -26,7 +26,7 @@ type Router interface {
 
 // Modulo é um documento fiscal exposto pela API.
 type Modulo interface {
-	// Nome é o segmento de caminho do módulo ("cte", "mdfe", "nfse", "boletos").
+	// Nome é o segmento de caminho do módulo ("nfse").
 	// Precisa ser estável: é contrato público.
 	Nome() string
 	// Registrar declara as rotas do módulo no Router recebido.

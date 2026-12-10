@@ -1,9 +1,9 @@
 // Package inifmt centraliza a escrita do arquivo intermediário que a biblioteca
 // fiscal consome, e a formatação dos valores que vão nele.
 //
-// Os quatro documentos escreviam o mesmo construtor e os mesmos ajudantes,
+// Cada documento escrevia o mesmo construtor e os mesmos ajudantes,
 // copiados: sanitização, moeda com vírgula decimal, largura dos índices de
-// seção, datas no fuso do emitente. Um ajuste precisava ser feito quatro vezes,
+// seção, datas no fuso do emitente. Um ajuste precisava ser feito em cada um,
 // e a cópia esquecida fazia um documento sair diferente dos outros sem sintoma.
 // Já tinha acontecido: a escolha entre CNPJ e CPF descartava um CNPJ em branco
 // num lugar e o aceitava em outro.

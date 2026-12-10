@@ -6,8 +6,13 @@ import (
 	"github.com/4devsmart/wrapper-api/internal/platform/espelho"
 )
 
-// Lockstep espelhado da NFS-e: do CONTRATO para o INI. Ver o comentário em
-// internal/cte/espelho_test.go para o porquê desta direção.
+// Lockstep espelhado da NFS-e: do CONTRATO para o INI.
+//
+// O lockstep de lerini_chaves.tsv compara a biblioteca com o builder, e nenhum
+// dos dois é o contrato: um campo que existe só no modelo Go não aparece em
+// nenhum dos dois conjuntos, então as duas comparações passam enquanto o dado
+// morre na tradução. Aqui o modelo inteiro é preenchido e cada valor tem de
+// reaparecer no INI.
 //
 // São dois construtores sobre o MESMO modelo, e é por isso que há duas listas:
 // um campo do Padrão Nacional não tem para onde ir no RPS do ABRASF, e o que o

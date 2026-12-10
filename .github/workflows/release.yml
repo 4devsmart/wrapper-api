@@ -138,8 +138,7 @@ jobs:
             FALTA=""
             TEM="$(gh release view "$LIBS_REL" --repo "$GITHUB_REPOSITORY" \
                      --json assets --jq '.assets[].name' 2>/dev/null || true)"
-            for a in libacbrnfse64.so libacbrcte64.so libacbrmdfe64.so \
-                     libacbrnfe64.so libacbrboleto64.so schemas.tar.gz \
+            for a in libacbrnfse64.so libacbrnfe64.so schemas.tar.gz \
                      SHA256SUMS revisao.txt; do
               printf '%s\n' "$TEM" | grep -qxF "$a" || FALTA="$FALTA $a"
             done

@@ -23,8 +23,6 @@ import (
 const (
 	segredoPFX   = "conteudo-do-pfx-que-nao-pode-vazar"
 	segredoSenha = "s3nh4-do-certificado"
-	segredoINI   = "ClientSecret=nao-pode-vazar"
-	segredoChave = "-----BEGIN PRIVATE KEY----- material-mTLS"
 )
 
 func sessaoDeTeste() Sessao {
@@ -33,14 +31,6 @@ func sessaoDeTeste() Sessao {
 		PFXBase64: segredoPFX,
 		SenhaPFX:  segredoSenha,
 		Config:    []ConfigKV{{Section: "DFe", Key: "Senha", Value: segredoSenha}},
-	}
-}
-
-func boletoDeTeste() BoletoOnline {
-	return BoletoOnline{
-		INI:     segredoINI,
-		CertCRT: []byte("cert"),
-		CertKEY: []byte(segredoChave),
 	}
 }
 
@@ -63,7 +53,7 @@ func TestSessao_NaoVazaEmFormatacao(t *testing.T) {
 	dentro := struct {
 		Rota   string
 		Sessao Sessao
-	}{"/v1/cte/transmissao", c}
+	}{"/v1/nfse/transmissao", c}
 	vazou(t, "fmt %+v de struct que contém o sessao", fmt.Sprintf("%+v", dentro), segredoPFX, segredoSenha)
 }
 
@@ -74,19 +64,6 @@ func TestSessao_NaoVazaNoSlog(t *testing.T) {
 	log.Info("abrindo sessão", slog.Any("sessao", sessaoDeTeste()))
 
 	vazou(t, "slog", buf.String(), segredoPFX, segredoSenha)
-	if !strings.Contains(buf.String(), "redigido") {
-		t.Errorf("o slog não usou LogValue: %s", buf.String())
-	}
-}
-
-func TestBoletoOnline_NaoVaza(t *testing.T) {
-	o := boletoDeTeste()
-	for _, f := range []string{"%v", "%+v", "%s"} {
-		vazou(t, "fmt "+f, fmt.Sprintf(f, o), segredoINI, segredoChave)
-	}
-	var buf bytes.Buffer
-	slog.New(slog.NewJSONHandler(&buf, nil)).Info("registrando", "op", o)
-	vazou(t, "slog", buf.String(), segredoINI, segredoChave)
 	if !strings.Contains(buf.String(), "redigido") {
 		t.Errorf("o slog não usou LogValue: %s", buf.String())
 	}
@@ -107,11 +84,4 @@ func TestRedacao_NaoAtrapalhaOTransporte(t *testing.T) {
 		}
 	}
 
-	b, err = json.Marshal(boletoDeTeste())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(b), segredoINI) {
-		t.Errorf("a operação de boleto precisa atravessar o JSON inteiro: %s", b)
-	}
 }

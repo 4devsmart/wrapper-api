@@ -20,9 +20,8 @@ const secaoACBr = "NFSe"
 
 // Modulo expõe a NFS-e sob /v1/nfse.
 //
-// É o mais diferente dos três documentos fiscais: multi-provedor (o município
-// decide o layout), sem validação de regras de negócio na lib, e com PDF
-// recuperável pela chave: coisa que CT-e e MDF-e não têm.
+// É um documento multi-provedor (o município decide o layout), sem validação
+// de regras de negócio na lib, e com PDF recuperável pela chave.
 type Modulo struct{ svc acbr.NFSeServico }
 
 // NovoModulo liga o módulo ao binding.
@@ -51,8 +50,8 @@ func (m *Modulo) Registrar(r modulo.Router) {
 	r.HandleFunc("POST /consulta-dps", operacao("consulta-dps", m.handleConsultaDPS))
 	r.HandleFunc("POST /consultas/{tipo}", operacao("consultas", m.handleConsultas))
 	r.HandleFunc("POST /distribuicao", operacao("distribuicao", m.handleDistribuicao))
-	// PDF: a NFS-e recupera o DANFSE pela CHAVE (ObterDANFSE), diferente de CT-e
-	// e MDF-e: perder o XML aqui não é definitivo. Também aceita XML.
+	// PDF: a NFS-e recupera o DANFSE pela CHAVE (ObterDANFSE): perder o XML
+	// aqui não é definitivo. Também aceita XML.
 	r.HandleFunc("POST /pdf", operacao("pdf", m.handlePDF))
 	// Tabela de municípios: pública quanto a segredo (não leva certificado) e é
 	// como o cliente descobre, ANTES de emitir, se o município é atendido.
@@ -127,13 +126,13 @@ func (m *Modulo) handleXML(w http.ResponseWriter, r *http.Request) {
 		IDdps:     IDdoXML(xml),
 		XMLBase64: fiscal.Base64(xml),
 		// O provedor assina a DPS dentro do envio: a NFS-e não expõe assinatura
-		// separada, ao contrário de CT-e e MDF-e. Dizer a verdade aqui evita que
+		// separada. Dizer a verdade aqui evita que
 		// o cliente arquive isto achando que é documento assinado.
 		Assinado: false,
 		Layout:   string(layout),
 		Provedor: rota.Provedor(),
 		// Validacao.Suportada virá false: o ACBrNFSeX não exporta validação de
-		// regras de negócio (CT-e e MDF-e exportam). Fingir "ok" seria mentir
+		// regras de negócio. Fingir "ok" seria mentir
 		// sobre a garantia que o cliente tem em mãos.
 		Validacao: val,
 	})
@@ -816,8 +815,7 @@ func (m *Modulo) responderConsulta(w http.ResponseWriter, t acbr.Sessao,
 
 // --- DANFSE -----------------------------------------------------------------
 
-// PedidoPDF gera o DANFSE. Diferente de CT-e e MDF-e, a NFS-e recupera o PDF
-// pela CHAVE (ObterDANFSE no provedor), então perder o XML não é definitivo.
+// PedidoPDF gera o DANFSE. A NFS-e recupera o PDF pela CHAVE (ObterDANFSE no provedor), então perder o XML não é definitivo.
 // Por chave a operação fala com o provedor e exige certificado; por XML é render
 // local e não exige.
 //

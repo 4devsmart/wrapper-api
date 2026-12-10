@@ -213,7 +213,7 @@ type Reportador interface {
 
 // Caso descreve um tradutor a conferir.
 type Caso struct {
-	// Nome aparece na falha (ex.: "cte.ToINI").
+	// Nome aparece na falha (ex.: "nfse.ToINI").
 	Nome string
 	// Novo devolve um ponteiro para o modelo zerado.
 	Novo func() any
@@ -238,8 +238,8 @@ type Caso struct {
 // biblioteca vai receber.
 //
 // As seções voltam VERBATIM, com índice e tudo (det001, Itens002). Cada
-// documento normaliza do seu jeito, porque as regras diferem: no CT-e o dígito
-// final às vezes é nome de layout (ICMS60, toma4) e no NFS-e é sempre índice.
+// documento normaliza do seu jeito, porque as regras diferem: em alguns layouts
+// o dígito final é nome de grupo (ICMS60, toma4), e na NFS-e é sempre índice.
 func SecoesEChaves(c Caso) map[string]map[string]bool {
 	out := map[string]map[string]bool{}
 	for passo := range Passos(c.Grupos) {

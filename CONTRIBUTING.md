@@ -73,7 +73,7 @@ PR que contorna a regra sem tocar no raciocínio dela.
 
 ## Onde o código compartilhado mora
 
-Os quatro documentos têm a mesma forma e conteúdos diferentes, e a tentação é
+Os documentos têm a mesma forma e conteúdos diferentes, e a tentação é
 copiar. Já custou caro: a escolha entre CNPJ e CPF existia em três versões, e
 uma delas aceitava um CNPJ em branco que as outras descartavam.
 
@@ -82,16 +82,11 @@ uma delas aceitava um CNPJ em branco que as outras descartavam.
 | `internal/platform/inifmt` | **como** escrever o arquivo intermediário: seção, par chave=valor, moeda, largura de índice, data no fuso do emitente |
 | `internal/fiscal` | o que é comum ao FISCO e não a um documento: certificado, ambiente, chave, erro da biblioteca virando HTTP |
 | `internal/platform/httpx` | envelope de erro, leitura e escrita de JSON |
-| `internal/{cte,mdfe,nfse,boleto}` | **o que** escrever: é aqui que o domínio de cada documento vive |
+| `internal/nfse` (e cada documento novo) | **o que** escrever: é aqui que o domínio de cada documento vive |
 
 Antes de escrever um ajudante num módulo de documento, procure nas três
 primeiras. Se o mesmo corpo já existe em outro módulo, ele pertence a uma
 delas.
-
-Duas exceções deliberadas: `ChaveDoXML` e `StatusEmissao` têm corpos idênticos
-em CT-e e MDF-e, mas o que muda entre elas é o dado (a expressão da chave, o
-tipo da resposta), e compartilhá-las custaria mais do que a cópia de cinco
-linhas.
 
 ## O despacho RPC é escrito à mão, duas vezes
 
@@ -101,7 +96,7 @@ um `switch` lê aquele `Args` de volta para chamar o método. **Nada no
 compilador liga as duas pontas**: um nome de método com typo, ou um campo de
 `Args` trocado, compila e vira dado errado atravessando a fronteira em silêncio.
 
-Por isso o teste percorre todos os métodos das quatro interfaces, chama cada um
+Por isso o teste percorre todos os métodos das interfaces, chama cada um
 pelo cliente com uma sentinela distinta por posição, e cobra do outro lado o
 mesmo nome e os mesmos valores. O espião que recebe as chamadas **não embute
 nada**: método novo numa interface quebra a compilação, e quem o acrescentar é
@@ -109,7 +104,7 @@ obrigado a passar por ali.
 
 ## Testes de lockstep
 
-`internal/{cte,mdfe,nfse}/testdata/*.tsv` guardam as chaves de INI que a lib
+`internal/nfse/testdata/*.tsv` guardam as chaves de INI que a lib
 aceita. Dois testes comparam em direções opostas:
 
 1. a lib aceita e **não enviamos** → lacuna de cobertura;
@@ -122,8 +117,8 @@ deixando o teste cego. Seção numerada nova exige uma decisão explícita, e h�
 teste que a cobra.
 
 Falhar ali não é "conserte o código", é **decida**: passar a enviar, ou declarar
-com o motivo. Foi um desses baselines que registrou por meses que o CT-e não
-enviava `tpAmb`.
+com o motivo. Foi um desses baselines que registrou por meses que um documento
+não enviava `tpAmb`.
 
 Só que nenhuma das duas pontas é o **contrato**. Um campo que existe no modelo
 Go e que nenhuma linha escreve não aparece em conjunto nenhum, e as duas
@@ -134,9 +129,8 @@ saída. O que não sai vai para `testdata/nao_espelhadas*.tsv` **com o motivo**,
 e uma linha que deixa de valer é acusada: lista que vira depósito para de
 significar alguma coisa.
 
-Ele achou, entre outros, o `versaoModal` que os dois documentos aceitavam sem
-ter para onde mandar, e que por isso saiu do contrato, e o `autXML` que saía com
-índice de três casas onde a biblioteca lê duas.
+Ele achou, entre outros, campos que o contrato aceitava sem ter para onde
+mandar, e um grupo que saía com índice de três casas onde a biblioteca lê duas.
 
 ## A especificação é gerada
 
@@ -160,7 +154,7 @@ Três fontes alimentam a documentação de um campo, nesta ordem:
 
 1. **comentário no modelo**, que sempre vence, por ser específico do contexto;
 2. **`internal/fiscal/glossario.tsv`**, a descrição padrão de nomes que se
-   repetem nos três documentos (`CNPJ`, `xNome`, `cMun`, `vBC`). Comentar um a
+   repetem em vários grupos (`CNPJ`, `xNome`, `cMun`, `vBC`). Comentar um a
    um seria copiar a mesma frase em dezenas de lugares para desatualizar em
    alguns;
 3. **tags no campo**:

@@ -3,7 +3,7 @@
  * mesmo entre eles e cada serviço fique em seu próprio .go.
  *
  * Assinaturas conferidas nos imports MT oficiais do ACBr
- * (Projetos/ACBrLib/Fontes/{NFSe,CTe,MDFe}/*StaticImportMT.pas).
+ * (Projetos/ACBrLib/Fontes/NFSe/*StaticImportMT.pas).
  * Boolean do Pascal = 1 byte → unsigned char no C ABI. */
 #ifndef WRAPPER_ACBRLIB_H
 #define WRAPPER_ACBRLIB_H
@@ -48,77 +48,7 @@ extern int NFSE_ConsultarNFSePorRps(LibHandle handle, const char* aNumeroRps, co
 extern int NFSE_ConsultarSituacao(LibHandle handle, const char* aProtocolo, const char* aNumLote, char* sResposta, int* esTamanho);
 extern int NFSE_ConsultarLoteRps(LibHandle handle, const char* aProtocolo, const char* aNumLote, char* sResposta, int* esTamanho);
 
-/* ----- CT-e (libacbrcte64) ----- */
-extern int CTE_Inicializar(LibHandle* handle, const char* eArqConfig, const char* eChaveCrypt);
-extern int CTE_Finalizar(LibHandle handle);
-extern int CTE_Versao(LibHandle handle, char* sVersao, int* esTamanho);
-extern int CTE_UltimoRetorno(LibHandle handle, char* sMensagem, int* esTamanho);
-extern int CTE_ConfigGravarValor(LibHandle handle, const char* eSessao, const char* eChave, const char* eValor);
-extern int CTE_CarregarINI(LibHandle handle, const char* eArquivoOuINI);
-extern int CTE_CarregarXML(LibHandle handle, const char* eArquivoOuXML);
-extern int CTE_CarregarEventoINI(LibHandle handle, const char* eArquivoOuINI);
-extern int CTE_ObterIni(LibHandle handle, int AIndex, char* sResposta, int* esTamanho);
-extern int CTE_ObterXml(LibHandle handle, int AIndex, char* sResposta, int* esTamanho);
-/* ATENÇÃO: aSincrono existe e é OBRIGATÓRIO. O ACBrLibCTeStaticImportMT.pas
- * oficial o OMITE: está desatualizado em relação ao ACBrLibCTeMT.pas que ele
- * espelha. A ABI correta está confirmada em ACBrLibCTeMT.pas:122 e nos imports
- * MT de PHP (ACBrCTeMT.h), C# (ACBrCTe.Delegates.cs) e VB6. Chamar sem ele
- * desloca os argumentos de registrador no SysV AMD64: a lib passa a escrever a
- * resposta no ponteiro de tamanho e a ler o tamanho de um registrador sujo. */
-extern int CTE_Enviar(LibHandle handle, int aLote, unsigned char aImprimir, unsigned char aSincrono, char* sResposta, int* esTamanho);
-extern int CTE_ValidarRegrasdeNegocios(LibHandle handle, char* sResposta, int* esTamanho);
-extern int CTE_Consultar(LibHandle handle, const char* eChaveOuCTe, char* sResposta, int* esTamanho);
-extern int CTE_EnviarEvento(LibHandle handle, int idLote, char* sResposta, int* esTamanho);
-extern int CTE_SalvarPDF(LibHandle handle, char* sResposta, int* esTamanho);
-extern int CTE_SalvarEventoPDF(LibHandle handle, const char* eArquivoXmlCTe, const char* eArquivoXmlEvento, char* sResposta, int* esTamanho);
-/* Distribuição DF-e (CT-e exige AcUFAutor = cUF do autor). */
-/* Status/consultas. nIE: boolean Pascal = 1 byte → unsigned char. */
-extern int CTE_StatusServico(LibHandle handle, char* sResposta, int* esTamanho);
-extern int CTE_ConsultaCadastro(LibHandle handle, const char* cUF, const char* nDocumento, unsigned char nIE, char* sResposta, int* esTamanho);
-
-/* ----- MDF-e (libacbrmdfe64) ----- */
-extern int MDFE_Inicializar(LibHandle* handle, const char* eArqConfig, const char* eChaveCrypt);
-extern int MDFE_Finalizar(LibHandle handle);
-extern int MDFE_Versao(LibHandle handle, char* sVersao, int* esTamanho);
-extern int MDFE_UltimoRetorno(LibHandle handle, char* sMensagem, int* esTamanho);
-extern int MDFE_ConfigGravarValor(LibHandle handle, const char* eSessao, const char* eChave, const char* eValor);
-extern int MDFE_CarregarINI(LibHandle handle, const char* eArquivoOuINI);
-extern int MDFE_CarregarXML(LibHandle handle, const char* eArquivoOuXML);
-extern int MDFE_CarregarEventoINI(LibHandle handle, const char* eArquivoOuINI);
-extern int MDFE_ObterIni(LibHandle handle, int AIndex, char* sResposta, int* esTamanho);
-extern int MDFE_ObterXml(LibHandle handle, int AIndex, char* sResposta, int* esTamanho);
-extern int MDFE_Enviar(LibHandle handle, int aLote, unsigned char aImprimir, unsigned char aSincrono, char* sResposta, int* esTamanho);
-extern int MDFE_ValidarRegrasdeNegocios(LibHandle handle, char* sResposta, int* esTamanho);
-extern int MDFE_Consultar(LibHandle handle, const char* eChaveOuMDFe, char* sResposta, int* esTamanho);
-extern int MDFE_EnviarEvento(LibHandle handle, int idLote, char* sResposta, int* esTamanho);
-extern int MDFE_SalvarPDF(LibHandle handle, char* sResposta, int* esTamanho);
-extern int MDFE_SalvarEventoPDF(LibHandle handle, const char* eArquivoXmlMDFe, const char* eArquivoXmlEvento, char* sResposta, int* esTamanho);
-/* Distribuição DF-e (MDF-e NÃO recebe AcUFAutor: diferente do CT-e/NFe). */
-/* Status/consultas. MDFE_ConsultaMDFeNaoEnc confirmado em DUAS fontes oficiais
- * independentes: ACBrLibMDFeMT.pas:133 e o header C do demo PHP
- * (ACBrMDFeMT.h:85), com a assinatura abaixo. Não precisa de opt-in. */
-extern int MDFE_StatusServico(LibHandle handle, char* sResposta, int* esTamanho);
-extern int MDFE_ConsultaMDFeNaoEnc(LibHandle handle, const char* nCNPJ, char* sResposta, int* esTamanho);
-
 /* ----- NF-e (libacbrnfe64): APENAS Distribuição DF-e + Manifestação ----- */
 /* (sem emissão: o escopo do projeto é receber NF-e contra o CNPJ e manifestar). */
-
-/* ----- Boleto (libacbrboleto64): não-fiscal: boleto/PDF + CNAB ----- */
-extern int Boleto_Inicializar(LibHandle* handle, const char* eArqConfig, const char* eChaveCrypt);
-extern int Boleto_Finalizar(LibHandle handle);
-extern int Boleto_Versao(LibHandle handle, char* sVersao, int* esTamanho);
-extern int Boleto_UltimoRetorno(LibHandle handle, char* sMensagem, int* esTamanho);
-extern int Boleto_ConfigGravarValor(LibHandle handle, const char* eSessao, const char* eChave, const char* eValor);
-extern int Boleto_ConfigurarDados(LibHandle handle, const char* eArquivoIni);
-extern int Boleto_IncluirTitulos(LibHandle handle, const char* eArquivoIni, const char* eTpSaida);
-extern int Boleto_LimparLista(LibHandle handle);
-extern int Boleto_TotalTitulosLista(LibHandle handle);
-extern int Boleto_GerarPDF(LibHandle handle);
-extern int Boleto_SalvarPDF(LibHandle handle, char* sResposta, int* esTamanho);
-extern int Boleto_GerarRemessaStream(LibHandle handle, int eNumArquivo, char* sResposta, int* esTamanho);
-extern int Boleto_LerRetornoStream(LibHandle handle, const char* ARetornoBase64, char* sResposta, int* esTamanho);
-extern int Boleto_ObterRetorno(LibHandle handle, const char* eDir, const char* eNomeArq, char* sResposta, int* esTamanho);
-extern int Boleto_GerarToken(LibHandle handle, char* sResposta, int* esTamanho);
-extern int Boleto_EnviarBoleto(LibHandle handle, int eCodigoOperacao, char* sResposta, int* esTamanho);
 
 #endif /* WRAPPER_ACBRLIB_H */

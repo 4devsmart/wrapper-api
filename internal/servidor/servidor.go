@@ -181,17 +181,17 @@ func (s *Servidor) handleReadyz(w http.ResponseWriter, r *http.Request) {
 // o binding local (o próprio worker) não há o que checar, se o processo está
 // de pé, o motor está.
 func (s *Servidor) motorPronto(ctx context.Context) error {
-	if s.svc == nil || s.svc.CTe == nil {
+	if s.svc == nil || s.svc.NFSe == nil {
 		return errSemMotor
 	}
 	// O stub compila e responde a tudo com "lib indisponível". Ele existe para a
 	// API subir sem os .so, mas subir não é estar pronta: sem worker de verdade
 	// nada é transmitido, e devolver 200 aqui faria o orquestrador mandar
 	// tráfego para uma instância que só sabe errar.
-	if s.svc.CTe.Backend() == "stub" {
+	if s.svc.NFSe.Backend() == "stub" {
 		return errSemMotor
 	}
-	if sv, ok := s.svc.CTe.(interface{ Saudavel(context.Context) error }); ok {
+	if sv, ok := s.svc.NFSe.(interface{ Saudavel(context.Context) error }); ok {
 		return sv.Saudavel(ctx)
 	}
 	// Binding local com a lib carregada (é o caso do próprio worker): se o
@@ -243,8 +243,8 @@ func (p prefixo) expandir(padrao string) string {
 		metodo, caminho = caminho[:i+1], strings.TrimSpace(caminho[i+1:])
 	}
 	if caminho == "/" || caminho == "" {
-		// "POST /" no módulo cte vira "POST /cte/{$}": casa exatamente a raiz do
-		// módulo, sem virar curinga de tudo que começa com /cte/.
+		// "POST /" no módulo nfse vira "POST /nfse/{$}": casa exatamente a raiz do
+		// módulo, sem virar curinga de tudo que começa com /nfse/.
 		return metodo + p.base + "/{$}"
 	}
 	if !strings.HasPrefix(caminho, "/") {

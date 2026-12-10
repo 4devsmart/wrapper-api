@@ -17,7 +17,7 @@ package acbr
 
 /*
 #cgo CFLAGS: -I${SRCDIR}
-#cgo LDFLAGS: -lacbrnfse64 -lacbrcte64 -lacbrmdfe64 -lacbrboleto64
+#cgo LDFLAGS: -lacbrnfse64
 #include "acbrlib.h"
 */
 import "C"
@@ -57,178 +57,16 @@ type cgoLib struct {
 	cfg config.ACBr
 }
 
-// cgoLib é o serviço NFSe (CTe/MDFe/NFe/Boleto têm tipos próprios).
 var _ NFSeServico = (*cgoLib)(nil)
 
-// newServicos (cgo) liga o binding real da NFSe. CTe/MDFe ainda usam o
-// placeholder indisponível: os bindings reais (libacbrcte64/libacbrmdfe64)
-// (build dos .so + cgo CTE_*/MDFE_*).
+// newServicos (cgo) liga o binding real da NFSe.
 func newServicos(cfg config.ACBr) *Servicos {
-	return &Servicos{
-		NFSe:   &cgoLib{cfg: cfg},
-		CTe:    newCTeLib(cfg),
-		MDFe:   newMDFeLib(cfg),
-		Boleto: newBoletoLib(cfg),
-	}
-}
-
-// natFns são as funções nativas COMUNS a todas as ACBrLib (mesma assinatura;
-// só muda o prefixo), como closures sobre os símbolos C. Permite compartilhar a
-// máquina de sessão entre CTe e MDFe (definidas em acbr_cgo_cte/mdfe.go).
-type natFns struct {
-	inicializar func(h *C.LibHandle, arqConfig, chave *C.char) C.int
-	finalizar   func(h C.LibHandle) C.int
-	config      func(h C.LibHandle, sec, key, val *C.char) C.int
-	ultRetorno  func(h C.LibHandle, buf *C.char, size *C.int) C.int
-}
-
-// dfeSession é a base compartilhada dos bindings de documentos modelo SEFAZ
-// (CT-e/MDF-e): ciclo Inicializar → config (SSL + cert + paths) → Finalizar,
-// com a thread fixada. Cada serviço (acbr_cgo_cte/mdfe.go) embute esta base e
-// implementa suas operações (Enviar/Consultar/EnviarEvento/SalvarPDF).
-type dfeSession struct {
-	cfg     config.ACBr
-	fns     natFns
-	secCfg  string // seção de config p/ PathSalvar/PathSchemas (ex.: "CTe")
-	secPDF  string // seção p/ PathPDF (ex.: "DACTe")
-	schemas string // diretório de schemas XSD do serviço
-	slug    string // prefixo do dir/arquivo de sessão (ex.: "cte")
-	arqCfg  string // nome do arquivo de config (ex.: "acbrlibcte.ini")
-}
-
-func (s *dfeSession) run(t Sessao, fn func(h C.LibHandle) (Result, error)) (Result, error) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-
-	base := s.cfg.IniBasePath
-	if base == "" {
-		base = os.TempDir()
-	}
-	if err := os.MkdirAll(base, 0o755); err != nil {
-		return Result{}, fmt.Errorf("criando diretório base: %w", err)
-	}
-	sessionDir, err := os.MkdirTemp(base, s.slug+"-"+rotuloDaSessao(t.CNPJ)+"-")
-	if err != nil {
-		return Result{}, fmt.Errorf("criando diretório de sessão: %w", err)
-	}
-	defer os.RemoveAll(sessionDir)
-	cfgPath := filepath.Join(sessionDir, s.arqCfg)
-
-	if s.cfg.LogPath != "" {
-		_ = os.MkdirAll(s.cfg.LogPath, 0o755)
-		_ = os.WriteFile(cfgPath, []byte("[Principal]\nLogNivel="+s.cfg.LogNivel+"\nLogPath="+s.cfg.LogPath+"\n"), 0o644)
-	}
-
-	cArq := C.CString(cfgPath)
-	cKey := C.CString("")
-	defer C.free(unsafe.Pointer(cArq))
-	defer C.free(unsafe.Pointer(cKey))
-
-	var h C.LibHandle
-	if ret := s.fns.inicializar(&h, cArq, cKey); ret != 0 {
-		return Result{}, fmt.Errorf("%s Inicializar falhou: código %d", s.secCfg, int(ret))
-	}
-	defer s.fns.finalizar(h)
-
-	if err := s.applyConfig(h, t, sessionDir); err != nil {
-		return Result{}, err
-	}
-	return fn(h)
+	return &Servicos{NFSe: &cgoLib{cfg: cfg}}
 }
 
 // timeZonePorUF é o modo tzPCN do ACBr (TTimeZoneModoDeteccao): o offset do
 // documento vem da UF, não do relógio do servidor.
 const timeZonePorUF = "1"
-
-// applyConfig grava SSL (Linux) + certificado A1 + paths graváveis + schemas +
-// as chaves adicionais da sessão.
-func (s *dfeSession) applyConfig(h C.LibHandle, t Sessao, savePath string) error {
-	kvs := []ConfigKV{
-		{"DFe", "SSLCryptLib", sslCryptOpenSSL},
-		{"DFe", "SSLHttpLib", sslHttpOpenSSL},
-		{"DFe", "SSLXmlSignLib", sslXmlLibXml2},
-		// Fuso do documento pela UF do emitente, não pelo relógio do servidor.
-		// O default da lib (tzSistema) carimba o fuso do PROCESSO, e o container
-		// roda em UTC, então todo dhEmi saía com +00:00: um CT-e emitido às 08:00
-		// em São Paulo virava 08:00Z, três horas adiantado. Com tzPCN a lib usa a
-		// tabela oficial por UF (AC -05, AM/RR/RO/MT/MS -04, demais -03), com
-		// horário de verão. Ver GetUTCUF em ACBrUtil.DateTime.pas.
-		{"DFe", "TimeZone.Modo", timeZonePorUF},
-		{s.secCfg, "PathSalvar", savePath},
-		{s.secPDF, "PathPDF", savePath},
-	}
-	if s.schemas != "" {
-		kvs = append(kvs, ConfigKV{s.secCfg, "PathSchemas", s.schemas})
-	}
-	if t.PFXBase64 != "" {
-		kvs = append(kvs,
-			ConfigKV{"DFe", "DadosPFX", t.PFXBase64},
-			ConfigKV{"DFe", "Senha", t.SenhaPFX},
-		)
-	}
-	kvs = append(kvs, t.Config...)
-	for _, kv := range kvs {
-		cs, ck, cv := C.CString(kv.Section), C.CString(kv.Key), C.CString(kv.Value)
-		ret := s.fns.config(h, cs, ck, cv)
-		C.free(unsafe.Pointer(cs))
-		C.free(unsafe.Pointer(ck))
-		C.free(unsafe.Pointer(cv))
-		if ret != 0 {
-			return fmt.Errorf("ConfigGravarValor [%s]%s falhou: %d", kv.Section, kv.Key, int(ret))
-		}
-	}
-	return nil
-}
-
-// callBuf aplica a convenção de buffer da ACBrLib usando a UltimoRetorno do
-// serviço (via vtable). Igual à callBuffer do NFSe, mas genérica.
-func (s *dfeSession) callBuf(h C.LibHandle, call func(buf *C.char, size *C.int) C.int) (int, string) {
-	buf := make([]byte, bufferLen+1)
-	size := C.int(bufferLen)
-	ret := int(call((*C.char)(unsafe.Pointer(&buf[0])), &size))
-	var resp string
-	if int(size) > bufferLen {
-		resp = s.ultRet(h, int(size))
-	} else {
-		resp = cstr(buf)
-	}
-	if ret != 0 && resp == "" {
-		resp = s.ultRet(h, 0)
-	}
-	return ret, resp
-}
-
-func (s *dfeSession) ultRet(h C.LibHandle, hint int) string {
-	n := hint
-	if n < bufferLen {
-		n = bufferLen
-	}
-	buf := make([]byte, n+1)
-	size := C.int(n)
-	s.fns.ultRetorno(h, (*C.char)(unsafe.Pointer(&buf[0])), &size)
-	if int(size) > n {
-		n = int(size)
-		buf = make([]byte, n+1)
-		size = C.int(n)
-		s.fns.ultRetorno(h, (*C.char)(unsafe.Pointer(&buf[0])), &size)
-	}
-	return cstr(buf)
-}
-
-// pdfDecodificado interpreta a resposta do SalvarPDF (base64 ou binário).
-func pdfDecodificado(resp string) []byte {
-	resp = strings.TrimSpace(resp)
-	if resp == "" {
-		return nil
-	}
-	if pdf, err := base64.StdEncoding.DecodeString(resp); err == nil && bytes.HasPrefix(pdf, []byte("%PDF")) {
-		return pdf
-	}
-	if bytes.HasPrefix([]byte(resp), []byte("%PDF")) {
-		return []byte(resp)
-	}
-	return nil
-}
 
 func (l *cgoLib) Backend() string { return "cgo" }
 
@@ -337,7 +175,7 @@ func (l *cgoLib) MontarXML(t Sessao, ini string) (Result, error) {
 }
 
 // ValidarRegras não existe para a NFS-e: o ACBrNFSeX não exporta validação de
-// regras de negócio (CT-e e MDF-e exportam). Falha explícita em vez de devolver
+// regras de negócio. Falha explícita em vez de devolver
 // "ok" silencioso, que faria o cliente confiar numa validação que não ocorreu.
 func (l *cgoLib) ValidarRegras(Sessao, string) (Result, error) {
 	return Result{}, ErrNaoSuportado
@@ -678,7 +516,7 @@ func applyConfig(h C.LibHandle, t Sessao, savePath, schemasPath string) error {
 		{"DFe", "SSLXmlSignLib", sslXmlLibXml2},
 		// Fuso do documento pela UF do emitente, não pelo relógio do servidor.
 		// O default da lib (tzSistema) carimba o fuso do PROCESSO, e o container
-		// roda em UTC, então todo dhEmi saía com +00:00: um CT-e emitido às 08:00
+		// roda em UTC, então todo dhEmi saía com +00:00: uma nota emitida às 08:00
 		// em São Paulo virava 08:00Z, três horas adiantado. Com tzPCN a lib usa a
 		// tabela oficial por UF (AC -05, AM/RR/RO/MT/MS -04, demais -03), com
 		// horário de verão. Ver GetUTCUF em ACBrUtil.DateTime.pas.

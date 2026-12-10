@@ -32,33 +32,15 @@ type raiz struct {
 // raizes são os tipos que aparecem no corpo de alguma rota. Ao expor um pedido
 // novo, acrescente-o aqui: senão ele fica fora da documentação.
 var raizes = []raiz{
-	{"cte", "PedidoEmissao", "CteDocumento"},
-	{"cte", "PedidoSimp", "CteDocumentoSimplificado"},
-	{"cte", "PedidoCancelamento", "CteEventoCancelamento"},
-	{"cte", "PedidoCartaCorrecao", "CteEventoCartaCorrecao"},
-	{"cte", "PedidoEPEC", "CteEventoEPEC"},
-	{"cte", "PedidoComprovanteEntrega", "CteEventoComprovanteEntrega"},
-	{"cte", "PedidoInsucessoEntrega", "CteEventoInsucessoEntrega"},
-	{"cte", "PedidoDesacordo", "CteEventoPrestacaoDesacordo"},
-
-	{"mdfe", "PedidoEmissao", "MdfeDocumento"},
-	{"mdfe", "PedidoEncerramento", "MdfeEventoEncerramento"},
-	{"mdfe", "PedidoCancelamento", "MdfeEventoCancelamento"},
-	{"mdfe", "PedidoInclusaoCondutor", "MdfeEventoInclusaoCondutor"},
-	{"mdfe", "PedidoInclusaoDFe", "MdfeEventoInclusaoDFe"},
-	{"mdfe", "PedidoPagamentoOperacao", "MdfeEventoPagamentoOperacao"},
-
 	{"nfse", "DPSPedido", "NfseDocumento"},
 	{"nfse", "CancelamentoPedido", "NfseEventoCancelamento"},
 	{"nfse", "SubstituicaoPedido", "NfseEventoSubstituicao"},
-
-	{"boleto", "Pedido", "BoletoPedido"},
 }
 
-// prefixo do pacote no nome do schema: cte.Ide e mdfe.Ide são estruturas
-// DIFERENTES, e achatá-las num nome só produziria uma spec errada.
+// prefixo do pacote no nome do schema: o mesmo nome de tipo em dois pacotes
+// são estruturas DIFERENTES, e achatá-las num nome só produziria uma spec errada.
 var prefixo = map[string]string{
-	"cte": "Cte", "mdfe": "Mdfe", "nfse": "Nfse", "boleto": "Boleto",
+	"nfse": "Nfse",
 }
 
 const (
@@ -74,7 +56,7 @@ func main() {
 }
 
 func executar() error {
-	pacotes := []string{"cte", "mdfe", "nfse", "boleto"}
+	pacotes := []string{"nfse"}
 	tipos, err := carregarTipos(pacotes)
 	if err != nil {
 		return err
@@ -169,26 +151,26 @@ func carregarTipos(pacotes []string) (map[string]tipoInfo, error) {
 	return out, nil
 }
 
-// reEspelha casa "Ide espelha CteSefazIde.", que é referência ao tipo do
+// reEspelha casa "Tomador espelha NfseTomador.", que é referência ao tipo do
 // contrato de origem.
 var reEspelha = regexp.MustCompile(`(?i)\b\w+ espelha \w+\.?\s*`)
 
 // semReferenciaInterna tira a nota de correspondência com o contrato de origem.
-// Ela ajuda quem mantém o modelo e não diz nada a quem integra: saber que Toma3
-// espelha CteSefazToma3 não ensina o que preencher.
+// Ela ajuda quem mantém o modelo e não diz nada a quem integra: saber que um
+// tipo espelha outro do contrato de origem não ensina o que preencher.
 func semReferenciaInterna(doc string) string {
 	return semDetalheDeImplementacao(reEspelha.ReplaceAllString(doc, ""))
 }
 
 // Detalhes de COMO montamos o documento, que não pertencem ao contrato público:
-// nomes de seção do arquivo intermediário ([Cedente], [TituloN]), o nome da
+// nomes de seção do arquivo intermediário ([Prestador], [Servico]), o nome da
 // biblioteca e as funções nativas. O comentário no código continua com eles,
 // porque ali são úteis; o que é publicado, não.
 var (
 	reSecaoINI  = regexp.MustCompile(`\s*\((?:seção|grupo|chaves)?\s*\[[^\]]+\](?:[^)]*)\)`)
 	reSecaoSolt = regexp.MustCompile(`\s*(?:seção|grupo)\s+\[[^\]]+\][^,.;]*`)
 	reColchete  = regexp.MustCompile(`\[[A-Za-z][A-Za-z0-9_]*\]`)
-	reNativa    = regexp.MustCompile(`\b(?:NFSE|CTE|MDFE|NFE|Boleto)_[A-Za-z]+\b`)
+	reNativa    = regexp.MustCompile(`\b(?:NFSE|NFE)_[A-Za-z]+\b`)
 	reACBrAPI   = regexp.MustCompile(`(?i)\s*\(?\b(?:espelha o |contrato )?ACBr\.API\b[^),.;]*\)?`)
 	reACBrLib   = regexp.MustCompile(`(?i)\bACBrLib[A-Za-z]*\b|\bACBrNFSeX\b`)
 	reACBr      = regexp.MustCompile(`(?i)\bo ACBr\b|\ba ACBr\b|\bACBr\b`)
@@ -198,10 +180,10 @@ var (
 	// reInterno decide se um aparte é sobre a implementação. É a lista de tudo
 	// que o público não deve ver: o nome do contrato de origem, o da biblioteca,
 	// as funções nativas, o arquivo-fonte dela e as seções do INI.
-	reInterno = regexp.MustCompile(`(?i)\bACBr|\bNuvem Fiscal\b|\.pas\b|\bespelha\b|\bseção \[|\[[A-Za-z][A-Za-z0-9_]*\]|\b(?:NFSE|CTE|MDFE|NFE|Boleto)_[A-Za-z]+`)
+	reInterno = regexp.MustCompile(`(?i)\bACBr|\bNuvem Fiscal\b|\.pas\b|\bespelha\b|\bseção \[|\[[A-Za-z][A-Za-z0-9_]*\]|\b(?:NFSE|NFE)_[A-Za-z]+`)
 
 	// reFontePascal casa a citação de arquivo-fonte da biblioteca
-	// ("pcteCTeW.pas:3309"): é rastro de investigação, útil no código e ruído
+	// ("ACBrNFSeX.LerIni.pas:3309"): é rastro de investigação, útil no código e ruído
 	// no contrato.
 	reFontePascal = regexp.MustCompile(`(?i)\s*\b[\w.]+\.pas(?::\d+)?\b`)
 
@@ -380,7 +362,7 @@ func carregarEnums(pacotes []string) (map[string][]opcao, error) {
 // carregarGlossario lê internal/fiscal/glossario.tsv: a descrição padrão dos
 // nomes de campo do layout fiscal.
 //
-// Existe porque os mesmos nomes se repetem nos três documentos (CNPJ, xNome,
+// Existe porque os mesmos nomes se repetem em vários grupos (CNPJ, xNome,
 // cMun, vBC aparecem dezenas de vezes) e comentá-los um a um seria copiar a
 // mesma frase em dezenas de lugares, para desatualizar em alguns deles. Um
 // comentário no modelo sempre vence o glossário: ele é específico do contexto.
@@ -457,7 +439,7 @@ func (g *gerador) emitir(pacote, tipo string) {
 	doc := semNomeDoTipoGo(info.doc, tipo, nome)
 	if doc == "" {
 		// O glossário de grupos é indexado pelo nome do TIPO, sem o prefixo do
-		// documento: "Ide" descreve CteIde e MdfeIde, que são o mesmo conceito.
+		// documento: o mesmo grupo em dois documentos é o mesmo conceito.
 		doc = g.grupos[tipo]
 	}
 	var b strings.Builder
@@ -751,8 +733,8 @@ func valorTag(tag, chave string) string {
 // nome publicado.
 //
 // A convenção de doc do Go manda começar pelo nome do que se documenta, e o
-// gerador copiava a frase inteira: o schema CteDocumento chegava ao contrato
-// dizendo "PedidoEmissao é o CT-e a ser gerado". O nome interno não existe do
+// gerador copiava a frase inteira: o schema NfseDocumento chegava ao contrato
+// dizendo "DPSPedido é a DPS a ser gerada". O nome interno não existe do
 // lado de fora, e quem lê a spec não tem como saber a que ele se refere.
 //
 // tipoGo vazio significa "qualquer identificador serve": é o caso dos campos,

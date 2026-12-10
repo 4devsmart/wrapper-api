@@ -31,7 +31,7 @@ fi
 cd acbr
 svn cleanup 2>/dev/null || true
 
-# Fontes/Pacotes/Projetos: necessários para compilar as libs (NFSe/CTe/MDFe).
+# Fontes/Pacotes/Projetos: necessários para compilar as libs (NFSe/NFe).
 for dir in Fontes Pacotes Projetos; do
 	n=0
 	until svn update $SVNFLAGS -r "$ACBR_REV" --set-depth infinity "$dir"; do
@@ -41,9 +41,9 @@ for dir in Fontes Pacotes Projetos; do
 	done
 done
 
-# Schemas XSD por serviço (validação): NFSe (multi-provedor), CT-e e MDF-e.
+# Schemas XSD por serviço (validação): NFSe (multi-provedor).
 svn update $SVNFLAGS -r "$ACBR_REV" --set-depth empty Exemplos Exemplos/ACBrDFe Exemplos/ACBrDFe/Schemas
-for svc in NFSe CTe MDFe; do
+for svc in NFSe; do
 	n=0
 	until svn update $SVNFLAGS -r "$ACBR_REV" --set-depth infinity "Exemplos/ACBrDFe/Schemas/$svc"; do
 		n=$((n + 1))
@@ -63,9 +63,7 @@ svn update $SVNFLAGS -r "$ACBR_REV" --depth empty .
 # desta árvore (E000022).
 divergiu=0
 for dir in . Fontes Pacotes Projetos \
-           Exemplos/ACBrDFe/Schemas/NFSe \
-           Exemplos/ACBrDFe/Schemas/CTe \
-           Exemplos/ACBrDFe/Schemas/MDFe; do
+           Exemplos/ACBrDFe/Schemas/NFSe; do
 	rev=$(svn info $SVNFLAGS --show-item revision "$dir" 2>/dev/null | tr -d '[:space:]')
 	if [ "$rev" != "$ACBR_REV" ]; then
 		echo "ACBr: $dir está em r${rev:-?}, esperado r$ACBR_REV"

@@ -19,10 +19,7 @@ DESTINO="${ACBR_LIBS_DIR:-acbr-libs}"
 TAG="${ACBR_LIBS_RELEASE:?defina ACBR_LIBS_RELEASE (o Makefile passa)}"
 BASE="https://github.com/${REPO}/releases/download/${TAG}"
 
-ARQUIVOS=(
-  libacbrnfse64.so libacbrcte64.so libacbrmdfe64.so
-  libacbrnfe64.so libacbrboleto64.so schemas.tar.gz
-)
+ARQUIVOS=(libacbrnfse64.so libacbrnfe64.so schemas.tar.gz)
 
 mkdir -p "$DESTINO"
 tmp="$(mktemp -d)"
@@ -38,6 +35,19 @@ baixar() {
   fi
 }
 
+# somas reduz o SHA256SUMS do release às linhas de ARQUIVOS e falha se faltar
+# alguma. Releases publicados até a v1.8.0 ainda levam as libs de CT-e, MDF-e
+# e boleto: elas não são baixadas, e as somas delas não podem fazer o
+# "sha256sum -c" acusar arquivo ausente.
+somas() {
+  local origem="$1" destino="$2" f
+  : > "$destino"
+  for f in "${ARQUIVOS[@]}"; do
+    awk -v f="$f" '$2 == f || $2 == "*"f' "$origem" >> "$destino"
+  done
+  [[ "$(wc -l < "$destino")" -eq "${#ARQUIVOS[@]}" ]]
+}
+
 # Cache quente: o cache vale se bate com o SHA256SUMS DO RELEASE, não com o
 # local. O local é regerado por `make acbr-extrair` a partir do que acabou de
 # ser extraído, então sempre confere consigo mesmo: depois de extrair a lib
@@ -47,8 +57,10 @@ if [[ -f "$DESTINO/SHA256SUMS" ]]; then
   if curl -fsSL --retry 3 --retry-delay 2 -o "$tmp/SHA256SUMS" "$BASE/SHA256SUMS" &&
      curl -fsSL --retry 3 --retry-delay 2 -o "$tmp/revisao.txt" "$BASE/revisao.txt"; then
     if [[ "$(tr -d '[:space:]' < "$tmp/revisao.txt")" == "$REV" ]] &&
-       (cd "$DESTINO" && sha256sum -c --quiet "$tmp/SHA256SUMS" >/dev/null 2>&1); then
-      cp "$tmp/SHA256SUMS" "$tmp/revisao.txt" "$DESTINO"/
+       somas "$tmp/SHA256SUMS" "$tmp/somas" &&
+       (cd "$DESTINO" && sha256sum -c --quiet "$tmp/somas" >/dev/null 2>&1); then
+      cp "$tmp/somas" "$DESTINO/SHA256SUMS"
+      cp "$tmp/revisao.txt" "$DESTINO"/
       echo "acbr-libs: cache confere com o release $TAG (r${REV}): nada a baixar."
       exit 0
     fi
@@ -85,6 +97,11 @@ fi
 # Verificar ANTES de mover: um download truncado que chega em acbr-libs/ vira
 # .so corrompido embutido na imagem e SIGSEGV em runtime, longe da causa.
 echo "acbr-libs: conferindo checksums"
+if ! somas "$tmp/SHA256SUMS" "$tmp/somas"; then
+  echo "ERRO: o SHA256SUMS de '$TAG' não lista todos de: ${ARQUIVOS[*]}" >&2
+  exit 1
+fi
+mv "$tmp/somas" "$tmp/SHA256SUMS"
 if ! (cd "$tmp" && sha256sum -c --quiet SHA256SUMS); then
   echo "ERRO: checksum não confere: download corrompido ou release adulterado." >&2
   exit 1

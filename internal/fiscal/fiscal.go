@@ -1,5 +1,5 @@
-// Package fiscal é o vocabulário comum aos módulos de documento (CT-e, MDF-e,
-// NFS-e, boletos): o certificado que chega no payload, o ambiente, a montagem
+// Package fiscal é o vocabulário comum aos módulos de documento (hoje, a
+// NFS-e): o certificado que chega no payload, o ambiente, a montagem
 // do Sessao e a tradução dos erros da lib para HTTP.
 //
 // Existe para que essas quatro decisões sejam tomadas UMA vez. Num serviço em
@@ -17,11 +17,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/4devsmart/wrapper-api/internal/acbr"
 	"github.com/4devsmart/wrapper-api/internal/platform/httpx"
-	"github.com/4devsmart/wrapper-api/internal/platform/inifmt"
 )
 
 // Certificado é o A1 (.pfx) que o cliente envia na chamada que transmite.
@@ -97,8 +95,7 @@ func NormalizarAmbiente(ambiente string) (string, bool) {
 	}
 }
 
-// reTpAmb casa o tpAmb declarado no XML montado. Vale para CT-e, MDF-e e NFS-e:
-// os três trazem a tag no mesmo formato.
+// reTpAmb casa o tpAmb declarado no XML montado.
 var reTpAmb = regexp.MustCompile(`<tpAmb>\s*([12])\s*</tpAmb>`)
 
 // AmbienteDoXML lê o ambiente do XML já montado, e devolve "" quando não acha.
@@ -108,10 +105,6 @@ var reTpAmb = regexp.MustCompile(`<tpAmb>\s*([12])\s*</tpAmb>`)
 // pior, um documento de teste indo para o webservice de produção. O tpAmb da
 // SEFAZ é 1=produção e 2=homologação, o oposto do ordinal da biblioteca, que é
 // 0=produção; a conversão fica em AmbienteOrdinal.
-//
-// Vivia copiado em três pacotes, com a mesma expressão e o mesmo corpo. Uma
-// decisão de segurança implementada três vezes é uma decisão que pode divergir
-// em duas delas sem ninguém notar.
 func AmbienteDoXML(xml string) string {
 	m := reTpAmb.FindStringSubmatch(xml)
 	if len(m) != 2 {
@@ -132,10 +125,6 @@ func AmbienteDoXML(xml string) string {
 // recusa e diz que se contradizem. tpAmb 0 é a ausência do campo. campoTpAmb é
 // o caminho dele no payload, para a mensagem dizer ONDE está a contradição;
 // vazio significa que aquele documento não tem tpAmb no contrato.
-//
-// Os três documentos tinham a sua cópia, com o mesmo corpo e o nome do campo
-// trocado. Uma decisão de segurança implementada três vezes é uma decisão que
-// pode divergir em duas delas sem ninguém notar.
 func AmbienteDoPedido(w http.ResponseWriter, ambiente *string, tpAmb int, campoTpAmb string) bool {
 	amb, ok := AmbienteValido(w, *ambiente)
 	if !ok {
@@ -148,24 +137,6 @@ func AmbienteDoPedido(w http.ResponseWriter, ambiente *string, tpAmb int, campoT
 		return false
 	}
 	return true
-}
-
-// ModalSuportado recusa o pedido de um modal que este serviço não emite.
-//
-// O grupo do modal só tem o rodoviário: um pedido de outro modal chegaria sem
-// os campos dele (o JSON recusa campo desconhecido) e viraria um documento com
-// o modal declarado e nenhum dado de modal. Melhor dizer não na entrada.
-//
-// informado vazio é a ausência do campo, e o default do documento é o
-// rodoviário. O código do rodoviário muda por documento ("01" no CT-e, "1" no
-// MDF-e), por isso ele é parâmetro.
-func ModalSuportado(w http.ResponseWriter, informado, rodoviario string) bool {
-	if informado == "" || informado == rodoviario {
-		return true
-	}
-	httpx.ErroJSON(w, http.StatusUnprocessableEntity, "modal_nao_suportado",
-		"este serviço emite apenas o modal rodoviário (modal="+rodoviario+"); recebido modal="+informado)
-	return false
 }
 
 // AmbienteOrdinal traduz o ambiente para o valor que a ACBrLib espera na
@@ -207,7 +178,7 @@ func AmbienteValido(w http.ResponseWriter, ambiente string) (string, bool) {
 }
 
 // Sessao monta a configuração da sessão nativa. secao é a seção de config do
-// documento na ACBrLib ("CTe", "MDFe", "NFSe").
+// documento na ACBrLib ("NFSe").
 //
 // cert zerado é legítimo e é o caso da geração: montar e validar não assinam
 // nem falam com a SEFAZ, então não precisam de certificado.
@@ -218,16 +189,6 @@ func Sessao(cnpj, secao, ambiente string, cert Certificado) acbr.Sessao {
 		SenhaPFX:  cert.Senha,
 		Config:    []acbr.ConfigKV{{Section: secao, Key: "Ambiente", Value: AmbienteOrdinal(ambiente)}},
 	}
-}
-
-// CNPJDaChave extrai o CNPJ do emitente da chave de acesso (posições 7 a 20 dos
-// 44 dígitos). Serve para rotular a sessão nativa quando só temos o XML.
-func CNPJDaChave(chave string) string {
-	chave = SoDigitos(chave)
-	if len(chave) != 44 {
-		return ""
-	}
-	return chave[6:20]
 }
 
 // SoDigitos remove tudo que não é dígito.
@@ -327,8 +288,8 @@ func Montar(svc acbr.Servico, t acbr.Sessao, ini string) (xml string, val Valida
 // validarRegras roda a validação de regras de negócio da lib.
 //
 // ARMADILHA DA ABI, e ela vale para todo documento: a lib devolve SEMPRE código
-// 0 aqui, mesmo com rejeições: ACBrLibCTeBase.pas:554 faz
-// SetRetorno(ErrOK, Erros) incondicionalmente, e o MDF-e faz igual. Quem diz que
+// 0 aqui, mesmo com rejeições: as ACBrLib fazem SetRetorno(ErrOK, Erros)
+// incondicionalmente (ACBrLibCTeBase.pas:554 é um exemplo). Quem diz que
 // passou é a RESPOSTA VIR VAZIA. Conferir o código daria "válido" para qualquer
 // documento.
 func validarRegras(svc acbr.Servico, t acbr.Sessao, ini string) (Validacao, acbr.Result, error) {
@@ -427,20 +388,6 @@ func StatusDoEvento(status string) int {
 
 // --- utilidades -------------------------------------------------------------
 
-// FusoDaChave é o fuso da UF que abre a chave de acesso (CT-e e MDF-e).
-func FusoDaChave(chave string) *time.Location {
-	cuf, _ := strconv.Atoi(chave[:min(2, len(chave))])
-	return inifmt.LocalDoCodigoUF(cuf)
-}
-
-// DataHoraDoEvento é o dhEvento no fuso do documento: o informado, ou agora. A lib
-// carimba o fuso da UF sobre o relógio que recebe, sem converter nada, e o
-// container roda em UTC: time.Now() cru sairia três horas adiantado.
-func DataHoraDoEvento(informado, chave string) string {
-	fuso := FusoDaChave(chave)
-	return inifmt.DataHoraNoFuso(Primeiro(informado, time.Now().Format(time.RFC3339)), fuso)
-}
-
 // Linhas quebra um texto em linhas não vazias (saída de validação da lib).
 func Linhas(s string) []string {
 	var out []string
@@ -460,14 +407,4 @@ func Primeiro(vs ...string) string {
 		}
 	}
 	return ""
-}
-
-// ChaveValida confere os 44 dígitos da chave de acesso e devolve a normalizada.
-func ChaveValida(w http.ResponseWriter, chave string) (string, bool) {
-	c := SoDigitos(chave)
-	if len(c) != 44 {
-		httpx.ErroJSON(w, http.StatusBadRequest, "chave_invalida", "chave deve ter 44 dígitos")
-		return "", false
-	}
-	return c, true
 }

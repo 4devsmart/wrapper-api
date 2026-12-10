@@ -1,7 +1,7 @@
-# Builder das ACBrLib MT (NFSe/CTe/MDFe) + schemas, a partir do CACHE LOCAL dos
+# Builder das ACBrLib MT (NFSe/NFe) + schemas, a partir do CACHE LOCAL dos
 # fontes (./acbr-source, populado por `make acbr-fonte` via client SVN/git em
 # container). Este build é OFFLINE: só compila, e o contexto é ./acbr-source.
-# O DANFSE/DACTE/DAMDFE usa Fortes Report CE (frce, no cache).
+# O DANFSE usa Fortes Report CE (frce, no cache).
 #
 #   make acbr-fonte     # busca/atualiza ./acbr-source (svn pinado + git)
 #   make acbr-compilar  # docker build -f docker/acbrlib.Dockerfile acbr-source
@@ -103,17 +103,6 @@ RUN set -eux; cd "${LIB_DIR}"; \
     find "${LIB_DIR}" -name 'libacbrnfse*.so' -o -name 'acbrnfse*.so' | xargs -I{} cp -v {} /artifacts/; \
     ls -la /artifacts
 
-# CT-e (modelo 57) e MDF-e (modelo 58): mesma variante MT + widgetset GTK2 (o
-# DACTE/DAMDFE também usa FortesReport). Os fontes da lib já vieram no checkout
-# (Projetos/ACBrLib/Fontes). Cada um gera seu próprio .so.
-RUN set -eux; cd /src/acbr/Projetos/ACBrLib/Fontes/CTe; \
-    lazbuild --widgetset=gtk2 --build-mode="Linux-x86_64-MT" ACBrLibCTe.lpi; \
-    find . -name 'libacbrcte*.so' -o -name 'acbrcte*.so' | xargs -I{} cp -v {} /artifacts/
-RUN set -eux; cd /src/acbr/Projetos/ACBrLib/Fontes/MDFe; \
-    lazbuild --widgetset=gtk2 --build-mode="Linux-x86_64-MT" ACBrLibMDFe.lpi; \
-    find . -name 'libacbrmdfe*.so' -o -name 'acbrmdfe*.so' | xargs -I{} cp -v {} /artifacts/; \
-    ls -la /artifacts
-
 # NF-e (modelo 55): mesma variante MT + GTK2. Usada APENAS para Distribuição DF-e
 # (receber NF-e contra o CNPJ) e Manifestação do Destinatário, não para emissão.
 RUN set -eux; cd /src/acbr/Projetos/ACBrLib/Fontes/NFe; \
@@ -121,26 +110,17 @@ RUN set -eux; cd /src/acbr/Projetos/ACBrLib/Fontes/NFe; \
     find . -name 'libacbrnfe*.so' -o -name 'acbrnfe*.so' | xargs -I{} cp -v {} /artifacts/; \
     ls -la /artifacts
 
-# Boleto (não-fiscal): geração de boleto/PDF (FortesReport → GTK2) + CNAB. Mesma
-# variante MT. Agnóstico ao banco: o banco é só config ([Banco] TipoCobranca).
-RUN set -eux; cd /src/acbr/Projetos/ACBrLib/Fontes/Boleto; \
-    lazbuild --widgetset=gtk2 --build-mode="Linux-x86_64-MT" ACBrLibBoleto.lpi; \
-    find . -name 'libacbrboleto*.so' -o -name 'acbrboleto*.so' | xargs -I{} cp -v {} /artifacts/; \
-    ls -la /artifacts
-
-# Schemas XSD (do cache local, já no contexto): NFSe (multi-provedor), CT-e, MDF-e, NF-e.
+# Schemas XSD (do cache local, já no contexto): NFSe (multi-provedor) e NF-e.
 RUN set -eux; \
-    mkdir -p /artifacts/schemas /artifacts/schemas-cte /artifacts/schemas-mdfe /artifacts/schemas-nfe; \
+    mkdir -p /artifacts/schemas /artifacts/schemas-nfe; \
     cp -r /src/acbr/Exemplos/ACBrDFe/Schemas/NFSe/. /artifacts/schemas/; \
-    cp -r /src/acbr/Exemplos/ACBrDFe/Schemas/CTe/.  /artifacts/schemas-cte/; \
-    cp -r /src/acbr/Exemplos/ACBrDFe/Schemas/MDFe/. /artifacts/schemas-mdfe/; \
     # NF-e: o trunk2 não distribui os XSD de NF-e no diretório Schemas. Distribuição
     # DF-e e Manifestação NÃO exigem XSD local (a SEFAZ valida no servidor); o dir
     # fica vazio. Tolerante para não quebrar o build se a pasta não existir.
     if [ -d /src/acbr/Exemplos/ACBrDFe/Schemas/NFe ]; then \
         cp -r /src/acbr/Exemplos/ACBrDFe/Schemas/NFe/. /artifacts/schemas-nfe/; \
     fi; \
-    echo "schemas nfse:$(ls /artifacts/schemas | wc -l) cte:$(ls /artifacts/schemas-cte | wc -l) mdfe:$(ls /artifacts/schemas-mdfe | wc -l) nfe:$(ls /artifacts/schemas-nfe | wc -l)"
+    echo "schemas nfse:$(ls /artifacts/schemas | wc -l) nfe:$(ls /artifacts/schemas-nfe | wc -l)"
 
 # Estágio final: só os artefatos.
 FROM --platform=linux/amd64 debian:bookworm-slim AS artifacts

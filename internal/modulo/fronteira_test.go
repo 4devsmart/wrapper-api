@@ -12,16 +12,15 @@ import (
 const raizMod = "github.com/4devsmart/wrapper-api/"
 
 // modulos são os pacotes de documento fiscal. Ao adicionar um módulo novo
-// (MDF-e, NFS-e, boletos), acrescente-o aqui: é o que faz este teste valer.
-var modulos = []string{"cte", "mdfe", "nfse", "boleto"}
-
-// Os quatro já estão portados; a lista acima é por PACOTE (o módulo boleto se
-// chama "boletos" na rota, mas o pacote é internal/boleto).
+// (NF-e, por exemplo), acrescente-o aqui: é o que faz este teste valer. A lista
+// é por PACOTE, não pelo segmento da rota.
+var modulos = []string{"nfse"}
 
 // TestModuloNaoImportaModulo tranca a fronteira que dá sentido à modularização.
 //
 // O projeto de origem tinha um handlers.go de 45 KB atendendo todos os
-// documentos: mexer num campo de CT-e tocava dois pacotes e arriscava a NFS-e.
+// documentos: mexer num campo de um documento tocava dois pacotes e arriscava
+// os outros.
 // A regra aqui é o que impede isso de voltar, e uma regra sem teste é um
 // comentário. O que for comum sobe para platform/ (sem domínio fiscal) ou
 // fiscal/ (com domínio, sem documento).

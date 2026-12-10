@@ -32,7 +32,7 @@ Cada item abaixo custou uma investigação. Estão no `Dockerfile`:
   faz `dlopen` por nomes sem versão (`libxml2.so`); o Debian só instala os
   versionados. Sem os links, `CarregarXML` e a **assinatura** falham.
 - **GTK2 + Xvfb.** A lib é compilada com widgetset GTK2 (o FortesReport
-  rasteriza o DANFSE/DACTE) e chama `gtk_init` já no carregamento: precisa de um
+  rasteriza o DANFSE) e chama `gtk_init` já no carregamento: precisa de um
   `$DISPLAY` válido mesmo para operações que não imprimem. Por isso o Xvfb sobe
   no worker, que é o único processo que abre o `.so`. A variante `nogui` **não**
   serve: ela não rasteriza, e o TBitmap nulo vira SIGSEGV.
@@ -72,7 +72,7 @@ Duas entradas entram no binário, e **as duas** precisam de pino:
 | fonte do ACBr | revisão do SVN | `ACBR_REV` |
 | Fortes Report CE | commit do git | `ACBR_FRCE_REF` |
 
-O FortesReport rasteriza o DACTE, o DAMDFE e o DANFSE, então ele está dentro
+O FortesReport rasteriza o DANFSE, então ele está dentro
 dos `.so` tanto quanto o ACBr. Ele seguia o `master`, o que fazia metade do
 binário flutuar enquanto o ACBr era pinado com cuidado: uma recompilação em
 2026-08 pegou um FortesReport de **2026-08-06** onde a anterior tinha usado o de
@@ -157,8 +157,9 @@ o confere **antes** dos checksums: apontar `ACBR_LIBS_RELEASE` para um release
 de outra revisão passaria com os checksums batendo, e é exatamente a divergência
 silenciosa que o pino existe para evitar.
 
-São oito arquivos: os cinco `.so`, o `schemas.tar.gz`, o `SHA256SUMS` e o
-`revisao.txt`.
+São cinco arquivos: as duas `.so` (NFS-e e NF-e), o `schemas.tar.gz`, o
+`SHA256SUMS` e o `revisao.txt`. Releases publicados até a v1.8.0 também levam
+as `.so` de CT-e, MDF-e e boleto: o download as ignora.
 
 ### Publicando uma revisão nova
 
@@ -168,7 +169,7 @@ São oito arquivos: os cinco `.so`, o `schemas.tar.gz`, o `SHA256SUMS` e o
    ambiente. Aplicar sem conflito não prova que o patch segue necessário: leia o
    trecho dos arquivos que mudaram.
 1. `make acbr-fonte && make acbr-compilar && make acbr-extrair`, com `ACBR_REV`
-   e `ACBR_FRCE_REF` já apontando para o que você quer. Os oito arquivos ficam
+   e `ACBR_FRCE_REF` já apontando para o que você quer. Os cinco arquivos ficam
    em `acbr-libs/`. O `acbr-fonte` confere a revisão diretório a diretório e
    falha se o working copy ficou misturado; o `acbr-extrair` puxa da tag
    `:r<REV>`, não da `:dev`, e regera o `SHA256SUMS`.
@@ -184,19 +185,17 @@ São oito arquivos: os cinco `.so`, o `schemas.tar.gz`, o `SHA256SUMS` e o
    test-integracao-nfse` contra uma API de pé confere a raiz do XML de cada
    provedor.
 3. `make acbr-chaves`, que regenera o snapshot de chaves do lockstep
-   (`internal/{cte,mdfe,nfse}/testdata/lerini_chaves.tsv`) a partir dos três
-   leitores de INI do fonte. É o que denuncia chave que a lib passou a aceitar e
+   (`internal/nfse/testdata/lerini_chaves.tsv`) a partir dos leitores de INI
+   do fonte. É o que denuncia chave que a lib passou a aceitar e
    nós não enviamos, ou que enviamos e ela ignora. Reveja o diff: cada chave
    nova é uma decisão, e o teste cobra uma a uma. `make acbr-chaves-conferir`
    falha quando o snapshot versionado diverge do fonte pinado.
-4. `make enums-conferir`, que compara os valores publicados com os XSD do pacote
-   de schemas. É por ali que uma nota técnica que mexe em código aparece.
-5. `make acbr-libs-publicar ACBR_REV=<rev> ACBR_LIBS_RELEASE=acbrlib-r<rev>`, que
-   cria o release das libs e anexa os oito arquivos. Rodar de novo atualiza os
+4. `make acbr-libs-publicar ACBR_REV=<rev> ACBR_LIBS_RELEASE=acbrlib-r<rev>`, que
+   cria o release das libs e anexa os cinco arquivos. Rodar de novo atualiza os
    anexos em vez de falhar.
-6. Suba `ACBR_REV` e `ACBR_LIBS_RELEASE` no `Makefile` numa branch, e termine com
+5. Suba `ACBR_REV` e `ACBR_LIBS_RELEASE` no `Makefile` numa branch, e termine com
    `make finish`.
-7. `make release` e `make ship`, como em qualquer versão.
+6. `make release` e `make ship`, como em qualquer versão.
 
 A ordem importa: o `make finish` recusa a branch se o release das libs não tiver a
 revisão pinada, e o `publicar.yml` baixa as libs de lá.

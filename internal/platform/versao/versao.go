@@ -46,12 +46,11 @@ func Curto() string {
 }
 
 // Aplicativo é o nome deste serviço. Vai no campo que identifica QUEM gerou o
-// documento fiscal: verProc no CT-e e no MDF-e, verAplic na NFS-e.
+// documento fiscal: verAplic na NFS-e.
 const Aplicativo = "wrapper-api"
 
-// maxEmissor é o limite dos três layouts para esse campo (minLength 1,
-// maxLength 20, conferido nos XSD do CT-e 4.00, do MDF-e 3.00 e do Padrão
-// Nacional 1.01). Estourar aqui é rejeição de schema.
+// maxEmissor é o limite do layout para esse campo (minLength 1,
+// maxLength 20, conferido no XSD do Padrão Nacional 1.01). Estourar aqui é rejeição de schema.
 const maxEmissor = 20
 
 // Emissor identifica este serviço no documento fiscal quando o cliente não

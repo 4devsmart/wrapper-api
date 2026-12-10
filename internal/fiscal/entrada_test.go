@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/4devsmart/wrapper-api/internal/acbr"
 )
@@ -16,7 +15,7 @@ import (
 // --- XML que entra e sai em base64 ------------------------------------------
 
 func TestXMLdeBase64(t *testing.T) {
-	xml := `<CTe><infCte Id="CTe35"/></CTe>`
+	xml := `<DPS><infDPS Id="DPS35"/></DPS>`
 
 	w := httptest.NewRecorder()
 	got, ok := XMLdeBase64(w, "xml_b64", "  "+Base64(xml)+"  ")
@@ -113,60 +112,6 @@ func TestDecodarAninhado_JSONQuebrado(t *testing.T) {
 	}
 }
 
-// --- chave de acesso --------------------------------------------------------
-
-const chave44 = "35240812345678000190570010000000011000000010"
-
-func TestChaveValida(t *testing.T) {
-	w := httptest.NewRecorder()
-	// Com máscara: o cliente costuma mandar a chave formatada.
-	got, ok := ChaveValida(w, "3524 0812 3456 7800 0190 5700 1000 0000 0110 0000 0010")
-	if !ok {
-		t.Fatalf("chave com separador recusada: %s", w.Body)
-	}
-	if got != chave44 {
-		t.Errorf("normalizou para %q", got)
-	}
-}
-
-func TestChaveValida_TamanhoErrado(t *testing.T) {
-	for nome, chave := range map[string]string{
-		"curta": "35240812345678",
-		"longa": chave44 + "9",
-		"vazia": "",
-		"letra": strings.Repeat("a", 44),
-	} {
-		t.Run(nome, func(t *testing.T) {
-			w := httptest.NewRecorder()
-			if _, ok := ChaveValida(w, chave); ok {
-				t.Fatal("passou")
-			}
-			if w.Code != http.StatusBadRequest {
-				t.Errorf("status %d, esperava 400", w.Code)
-			}
-			if !strings.Contains(w.Body.String(), "44") {
-				t.Errorf("a mensagem precisa dizer o tamanho esperado: %s", w.Body)
-			}
-		})
-	}
-}
-
-// O CNPJ do emitente rotula a sessão nativa quando só temos o XML. Sai das
-// posições 7 a 20 da chave.
-func TestCNPJDaChave(t *testing.T) {
-	if got := CNPJDaChave(chave44); got != "12345678000190" {
-		t.Errorf("CNPJDaChave = %q", got)
-	}
-	if got := CNPJDaChave("3524-0812345678000190-5700100000000110000000-10"); got != "12345678000190" {
-		t.Errorf("com separador: %q", got)
-	}
-	for _, ruim := range []string{"", "123", chave44 + "0"} {
-		if got := CNPJDaChave(ruim); got != "" {
-			t.Errorf("CNPJDaChave(%q) = %q, esperava vazio", ruim, got)
-		}
-	}
-}
-
 func TestSoDigitos(t *testing.T) {
 	casos := map[string]string{
 		"12.345.678/0001-90": "12345678000190",
@@ -253,59 +198,18 @@ func TestLinhas_DescartaVaziasENormalizaCRLF(t *testing.T) {
 	}
 }
 
-// A lib carimba o fuso da UF sobre o relógio recebido. Sem converter aqui, o
-// evento sairia com a hora do container, que roda em UTC.
-func TestDataHoraDoEvento_SemInformarSaiNoFusoDaChave(t *testing.T) {
-	t.Setenv("TZ", "UTC")
-	const formato = "02/01/2006 15:04:05"
-	casos := map[string]int{"35": -3, "13": -4, "51": -4}
-	for cuf, horas := range casos {
-		fuso := time.FixedZone("", horas*3600)
-		got, err := time.ParseInLocation(formato, DataHoraDoEvento("", cuf+"00"), fuso)
-		if err != nil {
-			t.Fatalf("cUF %s: %v", cuf, err)
-		}
-		if d := time.Since(got); d < -5*time.Second || d > 5*time.Second {
-			t.Errorf("cUF %s: %s de diferença para agora", cuf, d)
-		}
-	}
-}
-
-func TestDataHoraDoEvento_InformadoConverteParaOFuso(t *testing.T) {
-	casos := []struct{ nome, informado, chave, quero string }{
-		{"instante em UTC em SP", "2026-11-06T15:00:00Z", "35", "06/11/2026 12:00:00"},
-		{"instante em UTC no AM", "2026-11-06T15:00:00Z", "13", "06/11/2026 11:00:00"},
-		{"relógio de parede fica", "2026-11-06T15:00:00", "13", "06/11/2026 15:00:00"},
-	}
-	for _, c := range casos {
-		t.Run(c.nome, func(t *testing.T) {
-			if got := DataHoraDoEvento(c.informado, c.chave); got != c.quero {
-				t.Errorf("= %q, quero %q", got, c.quero)
-			}
-		})
-	}
-}
-
-func TestFusoDaChave_ChaveCurtaNaoEstoura(t *testing.T) {
-	for _, c := range []string{"", "1"} {
-		if FusoDaChave(c) == nil {
-			t.Errorf("chave %q sem fuso", c)
-		}
-	}
-}
-
 // detalhesDaLib só aparece quando a lib devolveu algo: um bloco com
 // codigo:0 e resposta vazia é ruído no envelope de erro.
 func TestDetalhesDaLib_OmiteQuandoNaoHaNada(t *testing.T) {
 	w := httptest.NewRecorder()
-	ResponderErroDaLib(w, "CT-e", acbr.Result{}, errors.New("falhou"))
+	ResponderErroDaLib(w, "NFS-e", acbr.Result{}, errors.New("falhou"))
 	if strings.Contains(w.Body.String(), "detalhes") {
 		t.Errorf("resultado vazio não deveria produzir detalhes: %s", w.Body)
 	}
 
 	w = httptest.NewRecorder()
-	ResponderErroDaLib(w, "CT-e", acbr.Result{Codigo: -10, Resposta: "CTE_CarregarINI falhou"}, errors.New("falhou"))
-	for _, quero := range []string{"detalhes", "-10", "CTE_CarregarINI"} {
+	ResponderErroDaLib(w, "NFS-e", acbr.Result{Codigo: -10, Resposta: "NFSE_CarregarINI falhou"}, errors.New("falhou"))
+	for _, quero := range []string{"detalhes", "-10", "NFSE_CarregarINI"} {
 		if !strings.Contains(w.Body.String(), quero) {
 			t.Errorf("a resposta da lib precisa chegar ao cliente (%q): %s", quero, w.Body)
 		}

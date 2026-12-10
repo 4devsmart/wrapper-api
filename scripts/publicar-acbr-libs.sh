@@ -19,10 +19,7 @@ ORIGEM="${ACBR_LIBS_DIR:-acbr-libs}"
 # levar o selo "Latest", que é das versões do serviço.
 TAG="${ACBR_LIBS_RELEASE:?defina ACBR_LIBS_RELEASE (o Makefile passa)}"
 
-ARQUIVOS=(
-  libacbrnfse64.so libacbrcte64.so libacbrmdfe64.so
-  libacbrnfe64.so libacbrboleto64.so schemas.tar.gz
-)
+ARQUIVOS=(libacbrnfse64.so libacbrnfe64.so schemas.tar.gz)
 
 for f in "${ARQUIVOS[@]}"; do
   [[ -s "$ORIGEM/$f" ]] || { echo "ERRO: falta $ORIGEM/$f" >&2; exit 1; }

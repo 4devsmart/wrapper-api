@@ -85,24 +85,11 @@ func Despachar(s *Servicos, p Pedido) (resp Resposta, conhecido bool) {
 			return r, true
 		}
 		return chamarNFSe(s.NFSe, p)
-	case ServicoCTe:
-		if r, ok := chamarComum(s.CTe, p); ok {
-			return r, true
-		}
-		return chamarCTe(s.CTe, p)
-	case ServicoMDFe:
-		if r, ok := chamarComum(s.MDFe, p); ok {
-			return r, true
-		}
-		return chamarMDFe(s.MDFe, p)
-	case ServicoBoleto:
-		return chamarBoleto(s.Boleto, p)
 	}
 	return Resposta{}, false
 }
 
-// chamarComum trata os métodos da interface Servico, compartilhados por
-// NFS-e/CT-e/MDF-e.
+// chamarComum trata os métodos da interface Servico.
 func chamarComum(sv Servico, p Pedido) (Resposta, bool) {
 	a := p.Args
 	switch p.Metodo {
@@ -157,64 +144,6 @@ func chamarNFSe(sv NFSeServico, p Pedido) (Resposta, bool) {
 		return resposta(sv.ConsultarLoteRps(p.Sessao, a.Protocolo, a.NumLote)), true
 	}
 	return Resposta{}, false
-}
-
-func chamarCTe(sv CTeServico, p Pedido) (Resposta, bool) {
-	a := p.Args
-	switch p.Metodo {
-	case "CartaCorrecao":
-		return resposta(sv.CartaCorrecao(p.Sessao, a.INI)), true
-	case "EnviarEvento":
-		return resposta(sv.EnviarEvento(p.Sessao, a.INI)), true
-	case "StatusServico":
-		return resposta(sv.StatusServico(p.Sessao)), true
-	case "ConsultaCadastro":
-		return resposta(sv.ConsultaCadastro(p.Sessao, a.UF, a.Documento, a.EhIE)), true
-	case "SalvarEventoPDF":
-		return resposta(sv.SalvarEventoPDF(p.Sessao, a.XMLDoc, a.XMLEvento)), true
-	}
-	return Resposta{}, false
-}
-
-func chamarMDFe(sv MDFeServico, p Pedido) (Resposta, bool) {
-	a := p.Args
-	switch p.Metodo {
-	case "Encerrar":
-		return resposta(sv.Encerrar(p.Sessao, a.INI)), true
-	case "EnviarEvento":
-		return resposta(sv.EnviarEvento(p.Sessao, a.INI)), true
-	case "StatusServico":
-		return resposta(sv.StatusServico(p.Sessao)), true
-	case "ConsultaNaoEncerrados":
-		return resposta(sv.ConsultaNaoEncerrados(p.Sessao, a.CNPJ)), true
-	case "SalvarEventoPDF":
-		return resposta(sv.SalvarEventoPDF(p.Sessao, a.XMLDoc, a.XMLEvento)), true
-	}
-	return Resposta{}, false
-}
-
-func chamarBoleto(sv BoletoServico, p Pedido) (Resposta, bool) {
-	a := p.Args
-	switch p.Metodo {
-	case "Version":
-		return respostaVersao(sv.Version()), true
-	case "GerarPDF":
-		return resposta(sv.GerarPDF(p.Sessao, a.INI)), true
-	case "GerarRemessa":
-		return resposta(sv.GerarRemessa(p.Sessao, a.INI, a.NumArquivo)), true
-	case "LerRetorno":
-		return resposta(sv.LerRetorno(p.Sessao, a.ConfigINI, a.Retorno)), true
-	case "Registrar":
-		return resposta(sv.Registrar(p.Sessao, boletoOnline(a))), true
-	}
-	return Resposta{}, false
-}
-
-func boletoOnline(a Args) BoletoOnline {
-	if a.Boleto == nil {
-		return BoletoOnline{}
-	}
-	return *a.Boleto
 }
 
 // resposta traduz o par (Result, error) do binding para o protocolo, preservando

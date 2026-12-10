@@ -5,7 +5,7 @@
 #           worker por RPC (ACBR_WORKERS), então um crash da lib não o derruba.
 #   worker  processo que carrega a lib nativa.
 #
-# A lib é compilada com widgetset GTK2 (o FortesReport rasteriza o DANFSE/DACTE)
+# A lib é compilada com widgetset GTK2 (o FortesReport rasteriza o DANFSE)
 # e chama gtk_init já no carregamento: precisa de um $DISPLAY válido mesmo para
 # operações que não imprimem. Por isso o Xvfb sobe SÓ no worker: é o único
 # processo que abre o .so.

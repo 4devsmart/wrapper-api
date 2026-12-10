@@ -66,12 +66,12 @@ func TestAmbienteValido_RespondeErroDoCliente(t *testing.T) {
 // e não tinha teste em nenhuma das três cópias.
 func TestAmbienteDoXML(t *testing.T) {
 	casos := map[string]string{
-		`<CTe><ide><tpAmb>1</tpAmb></ide></CTe>`: AmbienteProducao,
-		`<CTe><ide><tpAmb>2</tpAmb></ide></CTe>`: AmbienteHomologacao,
+		`<DPS><ide><tpAmb>1</tpAmb></ide></DPS>`: AmbienteProducao,
+		`<DPS><ide><tpAmb>2</tpAmb></ide></DPS>`: AmbienteHomologacao,
 		"<ide><tpAmb> 1 </tpAmb></ide>":          AmbienteProducao,
 		"<ide><tpAmb>\n\t2\n</tpAmb></ide>":      AmbienteHomologacao,
-		`<CTe><ide><cUF>35</cUF></ide></CTe>`:    "",
-		`<CTe><ide><tpAmb>9</tpAmb></ide></CTe>`: "",
+		`<DPS><ide><cUF>35</cUF></ide></DPS>`:    "",
+		`<DPS><ide><tpAmb>9</tpAmb></ide></DPS>`: "",
 		``:                                       "",
 	}
 	for xml, quero := range casos {
@@ -85,7 +85,7 @@ func TestAmbienteDoXML(t *testing.T) {
 // pedido só vale quando o XML não diz nada. Trocar a ordem faria o cliente
 // mandar para produção um documento montado em homologação.
 func TestAmbienteDoXML_TemPrecedenciaSobreOPedido(t *testing.T) {
-	xml := `<CTe><ide><tpAmb>2</tpAmb></ide></CTe>`
+	xml := `<DPS><ide><tpAmb>2</tpAmb></ide></DPS>`
 	if got := Primeiro(AmbienteDoXML(xml), AmbienteProducao); got != AmbienteHomologacao {
 		t.Errorf("o pedido venceu o XML: %q", got)
 	}
@@ -94,8 +94,6 @@ func TestAmbienteDoXML_TemPrecedenciaSobreOPedido(t *testing.T) {
 	}
 }
 
-// AmbienteDoPedido e ModalSuportado vinham copiados nos módulos de documento,
-// com o mesmo corpo e o nome do campo trocado na mensagem.
 func TestAmbienteDoPedido(t *testing.T) {
 	casos := []struct {
 		nome     string
@@ -105,12 +103,12 @@ func TestAmbienteDoPedido(t *testing.T) {
 		quero    int    // 0 = passa
 		normal   string // ambiente já normalizado
 	}{
-		{"normaliza a grafia", " Producao ", 0, "infCte.ide.tpAmb", 0, AmbienteProducao},
-		{"vazio vira homologação", "", 0, "infCte.ide.tpAmb", 0, AmbienteHomologacao},
-		{"tpAmb coerente", "producao", 1, "infCte.ide.tpAmb", 0, AmbienteProducao},
-		{"tpAmb ausente é tolerado", "producao", 0, "infCte.ide.tpAmb", 0, AmbienteProducao},
-		{"tpAmb contradiz", "producao", 2, "infCte.ide.tpAmb", http.StatusBadRequest, ""},
-		{"ambiente que não existe", "prod", 0, "infCte.ide.tpAmb", http.StatusBadRequest, ""},
+		{"normaliza a grafia", " Producao ", 0, "infDPS.tpAmb", 0, AmbienteProducao},
+		{"vazio vira homologação", "", 0, "infDPS.tpAmb", 0, AmbienteHomologacao},
+		{"tpAmb coerente", "producao", 1, "infDPS.tpAmb", 0, AmbienteProducao},
+		{"tpAmb ausente é tolerado", "producao", 0, "infDPS.tpAmb", 0, AmbienteProducao},
+		{"tpAmb contradiz", "producao", 2, "infDPS.tpAmb", http.StatusBadRequest, ""},
+		{"ambiente que não existe", "prod", 0, "infDPS.tpAmb", http.StatusBadRequest, ""},
 		// Documento sem tpAmb no contrato (NFS-e): não há o que conferir, e um
 		// valor solto não pode virar recusa.
 		{"sem campo de tpAmb", "producao", 2, "", 0, AmbienteProducao},
@@ -144,36 +142,8 @@ func TestAmbienteDoPedido(t *testing.T) {
 func TestAmbienteDoPedido_MensagemNomeiaOCampo(t *testing.T) {
 	w := httptest.NewRecorder()
 	amb := "producao"
-	AmbienteDoPedido(w, &amb, 2, "infMDFe.ide.tpAmb")
-	if !strings.Contains(w.Body.String(), "infMDFe.ide.tpAmb") {
+	AmbienteDoPedido(w, &amb, 2, "infDPS.tpAmb")
+	if !strings.Contains(w.Body.String(), "infDPS.tpAmb") {
 		t.Errorf("a mensagem não nomeia o campo: %s", w.Body)
-	}
-}
-
-func TestModalSuportado(t *testing.T) {
-	casos := []struct {
-		informado, rodoviario string
-		quero                 bool
-	}{
-		{"01", "01", true},
-		{"", "01", true}, // ausente: o default do documento é o rodoviário
-		{"1", "1", true},
-		{"", "1", true},
-		{"03", "01", false},
-		{"2", "1", false},
-	}
-	for _, c := range casos {
-		w := httptest.NewRecorder()
-		if got := ModalSuportado(w, c.informado, c.rodoviario); got != c.quero {
-			t.Errorf("ModalSuportado(%q, %q) = %v", c.informado, c.rodoviario, got)
-		}
-		if !c.quero {
-			if w.Code != http.StatusUnprocessableEntity {
-				t.Errorf("status %d, quero 422", w.Code)
-			}
-			if !strings.Contains(w.Body.String(), "modal_nao_suportado") {
-				t.Errorf("sem o código estável: %s", w.Body)
-			}
-		}
 	}
 }

@@ -16,9 +16,8 @@ licenciado sob LGPL. Eles NÃO são versionados no repositório: o diretório
 --------------------------------------------------------------------------------
 Projeto ACBr: ACBrLib (LGPL)
 --------------------------------------------------------------------------------
-Os binários `libacbrnfse64.so`, `libacbrcte64.so`, `libacbrmdfe64.so`,
-`libacbrnfe64.so` e `libacbrboleto64.so` são compilados a partir do código-fonte
-oficial do Projeto ACBr.
+Os binários `libacbrnfse64.so` e `libacbrnfe64.so` são compilados a partir do
+código-fonte oficial do Projeto ACBr.
 
 - Licença: GNU LGPL.
 - Fonte oficial (SVN `trunk2`): https://svn.code.sf.net/p/acbr/code/trunk2
@@ -30,7 +29,7 @@ oficial do Projeto ACBr.
 --------------------------------------------------------------------------------
 Fortes Report CE: frce (LGPL)
 --------------------------------------------------------------------------------
-A geração dos PDFs (DANFSE / DACTE / DAMDFE / boleto) usa o Fortes Report CE,
+A geração dos PDFs (DANFSE) usa o Fortes Report CE,
 linkado nos `.so` acima.
 
 - Licença: GNU LGPL (ver o repositório oficial).

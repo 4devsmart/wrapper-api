@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// O espelho é peça de carga: os quatro documentos dependem dele para descobrir
+// O espelho é peça de carga: os documentos dependem dele para descobrir
 // campo que morre na tradução. Um bug aqui não quebra nada, só para de pegar
 // coisas, em silêncio, que é o pior modo de falhar para um teste.
 

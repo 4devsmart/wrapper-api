@@ -15,7 +15,7 @@ em memória e vai embora com ela.
 O que isso implica, e não é negociável:
 
 - **Guardar o documento é responsabilidade do cliente.** A geração devolve o XML
-  e a identidade dele (chave, ou `id_dps` na NFS-e). Se você não gravar, não há
+  e a identidade dele (o `id_dps`). Se você não gravar, não há
   segunda via aqui.
 - **O certificado trafega em toda transmissão.** Use TLS na borda. O PFX vai da
   API ao worker por socket unix e nunca sai do host, mas entre o seu sistema e a
@@ -29,20 +29,19 @@ O que isso implica, e não é negociável:
 ## O que ainda não foi exercitado contra o fisco
 
 O caminho até a montagem do documento é verificado contra a biblioteca real, em
-container: o XML é montado, a chave é calculada, a validação de regras da
-biblioteca aprova, e o XML volta a ser aceito por ela (o DACTE é gerado a partir
-dele). A imagem publicada é testada a cada build, e as libs nativas são
+container: a DPS é montada no layout do município, e o XML volta a ser aceito
+pela biblioteca (o DANFSE é gerado a partir dele). A imagem publicada é testada a cada build, e as libs nativas são
 compiladas a partir do fonte pinado.
 
-O que **não** foi exercitado é o último passo: o envio de verdade à SEFAZ, que
-exige um certificado A1 válido. Ele não roda em CI e não roda sem certificado
+O que **não** foi exercitado em CI é o último passo: o envio de verdade ao
+provedor, que exige um certificado A1 válido. Ele não roda em CI e não roda sem certificado
 real de alguém.
 
 Na prática, antes de apontar para produção:
 
 1. transmita em **homologação** com o seu certificado, e confira que volta
    protocolo e `cstat`;
-2. confira o `verProc` do XML autorizado: é ele que identifica quem gerou o
+2. confira o `verAplic` do XML autorizado: é ele que identifica quem gerou o
    documento, e o default é o nome deste serviço mais o commit;
 3. só então mude `MODO` para `producao`.
 
@@ -53,54 +52,30 @@ sido autorizado. A API devolve `502 desfecho_indeterminado` justamente para não
 convidar você a repetir.
 
 O certo é **consultar pela identidade que a geração devolveu**:
-
-| Documento | Rota de recuperação |
-|---|---|
-| CT-e | `POST /v1/cte/consulta` com a `chave` |
-| MDF-e | `POST /v1/mdfe/consulta` com a `chave` |
-| NFS-e | `POST /v1/nfse/consulta-dps` com o `id_dps` |
+`POST /v1/nfse/consulta-dps` com o `id_dps`.
 
 Repetir a transmissão às cegas é como se duplica documento fiscal. A API **nunca**
 reenvia sozinha, e o cliente RPC tem o keep-alive desligado de propósito para que
 nem a stdlib o faça.
-
-**Não existe rota de recibo.** A SEFAZ desativou a recepção assíncrona; é tudo
-síncrono e o protocolo volta na mesma chamada. Na 4.00 o CT-e força síncrono e
-recusa lote com mais de um documento; o MDF-e força sem sequer olhar o parâmetro.
 
 **Janela de emissão.** XML gerado hoje e transmitido semanas depois é rejeitado
 por data de emissão atrasada. Gere e transmita no mesmo fluxo.
 
 ## Validação: o que a geração garante, e o que não
 
-| Documento | Regras de negócio ao gerar |
-|---|---|
-| CT-e, MDF-e | ✅ sim (`ValidarRegrasdeNegocios`) |
-| NFS-e | ❌ a lib não expõe: a resposta traz `validacao.suportada: false` |
+A biblioteca da NFS-e **não expõe validação de regras de negócio**: a resposta
+da geração traz `validacao.suportada: false`.
 
-Em nenhum caso é **validação de XSD**: o schema exige a tag `Signature`, e o
+Também não é **validação de XSD**: o schema exige a tag `Signature`, e o
 documento só é assinado no envio. O XSD é validado na transmissão, ainda **antes** de
 transmitir: falhou ali, nada saiu.
 
 ## Escopo fiscal
 
-- **NF-e e NFC-e não são emitidas.** Distribuição DF-e e manifestação do
-  destinatário estão portadas no binding mas ainda não expostas (etapa própria).
-- **CT-e e MDF-e cobrem o modal rodoviário, e só ele.** Aéreo, aquaviário,
-  ferroviário, dutoviário e multimodal saíram do contrato. Não é campo aceito e
-  ignorado: `ide.modal` fora do rodoviário é `422 modal_nao_suportado`, e os
-  grupos `infModal.aereo`, `.aquav`, `.ferrov`, `.duto` e `.multimodal` não
-  existem no schema, então mandá-los é `400 campo desconhecido`.
-
-  A decisão fechou três lacunas que existiam antes: o `peri` aéreo e o
-  `tarifa.CL` do CT-e divergiam entre modelo e INI, e o multimodal (COTM) nunca
-  foi lido por INI pela biblioteca. Os três eram aceitos no contrato e
-  descartados na montagem, que é o pior desfecho: o documento saía autorizado
-  sem eles.
-
-  As chaves de INI dos modais fora de escopo estão listadas em
-  `internal/{cte,mdfe}/testdata/nao_enviadas.tsv`, para o lockstep não tratá-las
-  como lacuna nova a cada bump da biblioteca.
+- **Só a NFS-e é exposta.** A biblioteca da NF-e já vem na imagem, mas não há
+  rota para ela ainda. NFC-e, CT-e, MDF-e e boletos (com remessa e retorno CNAB)
+  estão fora do escopo; os três últimos existiram até a v1.8.0 e foram
+  removidos.
 - **Todo campo do contrato ou chega ao documento, ou está registrado.** O teste
   de espelho preenche o modelo inteiro e cobra cada campo na saída; o que não
   sai está em `internal/*/testdata/nao_espelhadas*.tsv` com o motivo. Os casos
@@ -140,20 +115,12 @@ transmitir: falhou ali, nada saiu.
   ISSNet. As consultas sem chave (`/consultas/{tipo}`) continuam só no ISSNet.
   Na substituição, a nota nova decide: em competência a partir de 01/11 ela vai
   pelo Ambiente Nacional, mesmo com a antiga no ISSNet.
-- **Boletos: não há consulta de títulos.** A seção de filtro que ela exigiria
-  (`[BoletoConsulta]`) não aparece no fonte oficial do ACBr: o formato do INI
-  seria chute.
 
 ## Representação gráfica (PDF)
 
-| Documento | Recupera o PDF pela chave? |
-|---|---|
-| NFS-e | ✅ sim (`ObterDANFSE`) |
-| CT-e, MDF-e | ❌ **não**: só a partir do XML autorizado |
-
-**Perdeu o XML do CT-e ou do MDF-e, perdeu o DACTE/DAMDFE.** Não há como
-regenerá-lo de lugar nenhum. `POST /v1/{cte,mdfe}/pdf` aceita o XML e é a única
-via.
+A NFS-e **recupera o DANFSE pela chave** (`ObterDANFSE`), falando com o
+provedor e exigindo certificado. Pelo XML autorizado, o render é local e não
+exige certificado.
 
 O render exige ambiente gráfico (GTK2 sob Xvfb), já embutido na imagem. É o
 componente que mais crasha, por isso ele fica **fora** do caminho da emissão.

@@ -13,7 +13,7 @@ set -euo pipefail
 
 IMAGEM="${1:?uso: $0 <imagem> [diretório-do-cache]}"
 CACHE="${2:-acbr-libs}"
-SOS=(libacbrnfse64.so libacbrcte64.so libacbrmdfe64.so libacbrnfe64.so libacbrboleto64.so)
+SOS=(libacbrnfse64.so libacbrnfe64.so)
 
 if [[ ! -f "$CACHE/SHA256SUMS" ]]; then
   echo "ERRO: $CACHE/SHA256SUMS não existe. Rode 'make acbr-libs-baixar'." >&2

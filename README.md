@@ -1,8 +1,8 @@
 # wrapper-api
 
 Gera o XML do documento fiscal a partir do seu JSON, assina, transmite à SEFAZ
-ou à prefeitura, e devolve o documento **protocolado**. CT-e, MDF-e, NFS-e e
-boletos.
+ou à prefeitura, e devolve o documento **protocolado**. Hoje, a NFS-e; a NF-e
+é o próximo documento (a biblioteca dela já vem na imagem).
 
 **Nada é guardado no servidor.** Nem o XML, nem o certificado.
 
@@ -21,31 +21,14 @@ O que mudou em cada versão, e o que fazer antes de atualizar, está no
 |---|---|
 | traduzir o seu JSON em XML fiscal e assinar | **decidir o que preencher.** CFOP, CST, alíquota, natureza da operação e valores são seus |
 | transmitir ao fisco e devolver o retorno protocolado, autorizado ou rejeitado com o motivo | **controlar numeração e série**, ou impedir duplicidade |
-| enviar os eventos: cancelamento, encerramento, carta de correção, EPEC | **guardar o XML.** Nem o autorizado. Não há histórico, listagem nem segunda via |
-| gerar DACTE, DAMDFE e DANFSE a partir do XML | **guardar o certificado.** Ele chega no corpo da requisição e morre com ela |
-| gerar boletos, arquivo de remessa e leitura de retorno CNAB | fila, retry, agendamento, tela de cadastro ou relatório |
+| enviar os eventos: cancelamento e substituição | **guardar o XML.** Nem o autorizado. Não há histórico, listagem nem segunda via |
+| gerar o DANFSE, pelo XML ou pela chave | **guardar o certificado.** Ele chega no corpo da requisição e morre com ela |
+| | fila, retry, agendamento, tela de cadastro ou relatório |
 
 **A responsabilidade pelo conteúdo fiscal é de quem emite.** Validamos o que a
 biblioteca fiscal valida, que são as regras de negócio e o schema, e
 transmitimos o que você mandou. Se o CFOP está errado, o documento é autorizado
 errado.
-
-### Escopo: modal rodoviário
-
-**CT-e e MDF-e cobrem o modal rodoviário, e só ele.** Aéreo, aquaviário,
-ferroviário, dutoviário e multimodal estão fora: os grupos não existem no
-contrato, e o pedido que os traga é recusado na entrada.
-
-| Você manda | Recebe |
-|---|---|
-| `ide.modal` diferente de rodoviário | `422 modal_nao_suportado` |
-| `infModal.aereo`, `.aquav`, `.ferrov`, `.duto`, `.multimodal` | `400 campo desconhecido` |
-
-Recusar é a escolha deliberada. A alternativa, aceitar o campo e ignorá-lo,
-gera um documento autorizado sem o grupo do modal, e o erro só aparece depois
-de o fisco autorizar. Um 400 na hora custa menos.
-
-NFS-e e boletos não têm modal: o recorte não os afeta.
 
 ## Como ele roda
 
@@ -86,7 +69,7 @@ seu código.
 ### Quem é responsável pelo quê
 
 ```
-  sua aplicação  ────▶  wrapper-api  ────▶  SEFAZ / prefeitura / banco
+  sua aplicação  ────▶  wrapper-api  ────▶  prefeitura / ADN / SEFAZ
                 HTTP                  HTTPS
                 interno               com o certificado que você enviou
 
@@ -114,8 +97,8 @@ memória e some com ela.
 
 **Gerar e transmitir são chamadas separadas** para que o documento e a chave
 estejam nas suas mãos antes de qualquer byte sair. É isso que torna recuperável
-uma transmissão cuja resposta se perdeu: você consulta pela chave em vez de
-reenviar e duplicar. Sem essa separação, um timeout viraria documento fantasma,
+uma transmissão cuja resposta se perdeu: você consulta pelo identificador em vez
+de reenviar e duplicar. Sem essa separação, um timeout viraria documento fantasma,
 autorizado no fisco e desconhecido para você.
 
 ### A biblioteca fiscal roda em outro processo
@@ -147,7 +130,7 @@ autorizado no fisco que você nunca soube que existiu.
 ### A biblioteca acompanha as notas técnicas
 
 A ACBrLib é mantida em cima das **notas técnicas** publicadas pelo fisco, e
-segue o ciclo de atualização de layout de CT-e, MDF-e e NFS-e. Quando uma nota
+segue o ciclo de atualização de layout da NFS-e e da NF-e. Quando uma nota
 técnica muda um campo, uma regra de validação ou uma URL de webservice, a
 mudança chega pela biblioteca.
 
@@ -243,52 +226,52 @@ um teste recusa a lista incompleta, dos dois lados. Na prática você define
 
 ## Gerar e transmitir
 
-**1. Gerar.** Devolve o XML e a chave. Sem certificado, sem rede.
+**1. Gerar.** Devolve a DPS e o `id_dps`. Sem certificado, sem rede.
 
 ```bash
-curl -X POST localhost:8080/v1/cte/xml \
+curl -X POST localhost:8080/v1/nfse/xml \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d @cte.json
+  -d @dps.json
 ```
 ```json
 {
-  "chave": "35260899999999000191570010000001001311178271",
+  "id_dps": "DPS530010821234567800019900001000000000000001",
   "xml_b64": "PD94bWwgdmVyc2lvbj0iMS4wIj8+...",
   "assinado": false,
-  "validacao": { "ok": true, "suportada": true }
+  "layout": "padrao_nacional",
+  "validacao": { "ok": true, "suportada": false }
 }
 ```
 
 **2. Transmitir.** O certificado entra aqui, e só aqui.
 
 ```bash
-curl -X POST localhost:8080/v1/cte/transmissao \
+curl -X POST localhost:8080/v1/nfse/transmissao \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"xml_b64":"PD94bWw...","certificado":{"pfx_b64":"MIIK...","senha":"..."}}'
+  -d '{"xml_b64":"PD94bWw...","municipio":"5300108","emitente":{"cnpj":"..."},
+       "certificado":{"pfx_b64":"MIIK...","senha":"..."}}'
 ```
 ```json
 {
-  "chave": "3526...", "protocolo": "135260000000001",
-  "status": "autorizado", "cstat": "100",
-  "xml_proc_b64": "PD94bWw..."
+  "numero": "1", "chave": "5300108...", "protocolo": "...",
+  "status": "autorizado",
+  "xml_b64": "PD94bWw..."
 }
 ```
 
-**Guarde o `xml_proc_b64`.** Não há segunda via: em CT-e e MDF-e, perder o XML é
-perder também o PDF.
+**Guarde o XML autorizado.** Este serviço não guarda nada; o DANFSE pode ser
+recuperado pela chave, o XML não.
 
 ### Quando a resposta se perde
 
 `502 desfecho_indeterminado` significa que o documento **pode** ter sido
-autorizado. Não repita: consulte pela chave que você guardou ao gerar.
+autorizado. Não repita: consulte pelo `id_dps` que você guardou ao gerar.
 
 ```bash
-curl -X POST localhost:8080/v1/cte/consulta \
+curl -X POST localhost:8080/v1/nfse/consulta-dps \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"chave":"3526...","certificado":{...}}'
+  -d '{"chave":"DPS5300108...","municipio":"5300108","certificado":{...}}'
 ```
-
-Na NFS-e a identidade é o `id_dps` e a rota é `/v1/nfse/consulta-dps`.
 
 ---
 
@@ -298,15 +281,9 @@ Na NFS-e a identidade é o `id_dps` e a rota é `/v1/nfse/consulta-dps`.
 
 | Módulo | Rotas (sob `/v1`) |
 |---|---|
-| `cte` | `xml` · `simp/xml` · `transmissao` · `eventos/{6 tipos}` · `consulta` · `status-servico` · `cadastro` · `pdf` · `pdf/evento` (rodoviário) |
-| `mdfe` | `xml` · `transmissao` · `eventos/{5 tipos}` · `consulta` · `status-servico` · `nao-encerrados` · `pdf` · `pdf/evento` (rodoviário) |
 | `nfse` | `xml` · `transmissao` · `eventos/{2 tipos}` · `consulta` · `consulta-dps` · `consultas/{5 tipos}` · `distribuicao` · `pdf` · `municipios/{codigo}` |
-| `boletos` | `pdf` · `remessa` · `retorno` · `registro` |
 
-Eventos. CT-e: `cancelamento`, `carta-correcao`, `epec`, `comprovante-entrega`,
-`insucesso-entrega`, `prestacao-desacordo`. MDF-e: `encerramento`,
-`cancelamento`, `inclusao-condutor`, `inclusao-dfe`, `pagamento-operacao`.
-NFS-e: `cancelamento`, `substituicao`.
+Eventos: `cancelamento`, `substituicao`.
 
 **Quase tudo é POST**, inclusive consultas: toda operação que fala com o fisco
 carrega o certificado no corpo, e certificado não vai em query string.
@@ -349,7 +326,6 @@ Trate por `codigo`, nunca pela mensagem:
 | `provedor_nao_suportado` | 422 | município sem provedor de NFS-e conhecido | não |
 | `operacao_nao_suportada` | 422 | o provedor não implementa esta operação | não |
 | `layout_divergente` | 500 | o XML gerado não é do layout do município; nada foi devolvido | não. reporte |
-| `grupo_incompativel` | 400 | grupo que não existe no tipo de documento pedido (ex.: `infCteComp` fora do CT-e Complementar) | corrija |
 | `limite_de_requisicoes` | 429 | passou de `API_RATE_PER_MIN`; veja `Retry-After` | sim, depois |
 | `desfecho_indeterminado` | 502 | **pode ter sido transmitido** | **não.** consulte |
 | `lib_indisponivel` | 503 | a chamada **não** saiu | sim |
@@ -360,7 +336,7 @@ Rejeição do fisco não é erro de protocolo: volta `422` com o corpo completo
 
 **Campo com nome errado é `400`, não é ignorado.** É deliberado: campo ignorado
 em silêncio vira documento transmitido com dado faltando, e isso só aparece
-depois de a SEFAZ autorizar.
+depois de o fisco autorizar.
 
 ---
 
@@ -390,14 +366,13 @@ município no sistema que chamou a API.
 Leia **[docs/LIMITACOES.md](docs/LIMITACOES.md)**. O essencial:
 
 - **não há proteção contra duplicidade.** Número e série são sua disciplina;
-- **CT-e e MDF-e não recuperam o PDF pela chave**; só a NFS-e recupera;
 - **NFS-e é multi-provedor** e a capacidade é descoberta em tempo de execução.
   Consulte
   `/v1/nfse/municipios/{codigo}` antes de montar;
 - **a validação da geração não é XSD** (o schema exige assinatura); o XSD roda na
   transmissão, ainda antes de o documento sair;
 - **não paralelize a distribuição DF-e do mesmo CNPJ.** O cursor é seu;
-- **o envio à SEFAZ não é exercitado em CI**, porque exige um certificado A1
+- **o envio ao provedor não é exercitado em CI**, porque exige um certificado A1
   real. Transmita em homologação com o seu certificado antes de mudar `MODO`;
 - **dê 120s para o container encerrar**, como explica o aviso em [Subindo](#subindo).
 
@@ -408,7 +383,7 @@ Leia **[docs/LIMITACOES.md](docs/LIMITACOES.md)**. O essencial:
 ```
 Cliente ──HTTP/JSON──▶ api (Go, sem cgo)
   servidor: mux, auth, teto de corpo      internal/servidor
-  um módulo por documento                 internal/{cte,mdfe,nfse,boleto}
+  um módulo por documento                 internal/nfse
   vocabulário comum aos documentos        internal/fiscal
   binding da lib nativa                   internal/acbr
          │
@@ -444,7 +419,7 @@ vindas dos comentários do fonte: o contrato publicado é o contrato compilado, 
 o CI reprova se a spec envelhecer.
 
 Não há `required`: no domínio fiscal a obrigatoriedade é condicional, porque
-depende do modal, do provedor e do tipo de emitente. Um `required` estático
+depende do provedor, do tipo de emitente e do regime tributário. Um `required` estático
 mentiria em metade dos casos.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) tem as armadilhas que já custaram tempo.

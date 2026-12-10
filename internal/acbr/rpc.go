@@ -14,10 +14,7 @@ package acbr
 
 // Serviços endereçáveis no worker (o campo Servico do Pedido).
 const (
-	ServicoNFSe   = "nfse"
-	ServicoCTe    = "cte"
-	ServicoMDFe   = "mdfe"
-	ServicoBoleto = "boleto"
+	ServicoNFSe = "nfse"
 )
 
 // RotaRPC é o caminho HTTP da chamada; RotaHealth responde ao healthcheck do
@@ -29,7 +26,7 @@ const (
 
 // metodosLocais são os métodos que rodam INTEIRAMENTE dentro do worker: montam
 // XML, validam regras, convertem, renderizam PDF. Nenhum deles abre conexão com
-// a SEFAZ ou com o banco.
+// a SEFAZ ou com a prefeitura.
 //
 // A distinção decide o status HTTP quando o worker cai no meio de uma chamada.
 // Para quem transmite, a queda é indeterminada: o documento PODE estar na SEFAZ
@@ -38,16 +35,10 @@ const (
 // "consultar pela chave" de um documento que nunca saiu, e cuja chave ele
 // justamente ainda não tem.
 var metodosLocais = map[string]bool{
-	"Version":         true,
-	"MontarXML":       true,
-	"ValidarRegras":   true,
-	"RenderizarPDF":   true,
-	"SalvarEventoPDF": true,
-	// Boleto: a geração e a leitura de arquivo são offline; Registrar fala com a
-	// API do banco e fica de fora.
-	"GerarPDF":     true,
-	"GerarRemessa": true,
-	"LerRetorno":   true,
+	"Version":       true,
+	"MontarXML":     true,
+	"ValidarRegras": true,
+	"RenderizarPDF": true,
 }
 
 // Pedido é uma chamada de método do binding.
@@ -67,10 +58,8 @@ type Pedido struct {
 // deliberadamente explícito: um campo genérico tipo []any economizaria linhas e
 // custaria a legibilidade dos dois lados do protocolo.
 type Args struct {
-	INI            string `json:"ini,omitempty"`             // Emitir, MontarXML, Cancelar, eventos, GerarPDF/GerarRemessa
+	INI            string `json:"ini,omitempty"`             // Emitir, MontarXML, Cancelar, eventos
 	XML            string `json:"xml,omitempty"`             // RenderizarPDF, Transmitir
-	XMLDoc         string `json:"xml_doc,omitempty"`         // SalvarEventoPDF
-	XMLEvento      string `json:"xml_evento,omitempty"`      // SalvarEventoPDF
 	Chave          string `json:"chave,omitempty"`           // Consultar, ObterPDF
 	Numero         string `json:"numero,omitempty"`          // ConsultarPorNumero/Faixa (inicial), ConsultarPorRps
 	NumeroFinal    string `json:"numero_final,omitempty"`    // ConsultarPorFaixa
@@ -79,18 +68,11 @@ type Args struct {
 	CodVerificacao string `json:"cod_verificacao,omitempty"` // ConsultarPorRps
 	Protocolo      string `json:"protocolo,omitempty"`       // ConsultarSituacao, ConsultarLoteRps
 	NumLote        string `json:"num_lote,omitempty"`        // ConsultarSituacao, ConsultarLoteRps
-	UF             string `json:"uf,omitempty"`              // ConsultaCadastro
-	Documento      string `json:"documento,omitempty"`       // ConsultaCadastro (CNPJ/CPF ou IE)
-	CNPJ           string `json:"cnpj,omitempty"`            // ConsultaNaoEncerrados, ConsultarDFe (cnpjConsulta)
-	ConfigINI      string `json:"config_ini,omitempty"`      // LerRetorno
-	Retorno        string `json:"retorno,omitempty"`         // LerRetorno (conteúdo do arquivo CNAB)
-	EhIE           bool   `json:"eh_ie,omitempty"`           // ConsultaCadastro
+	CNPJ           string `json:"cnpj,omitempty"`            // ConsultarDFe (cnpjConsulta)
 	Pagina         int    `json:"pagina,omitempty"`          // ConsultarPorNumero/Faixa
 	NSU            int    `json:"nsu,omitempty"`             // ConsultarDFe (NFS-e/ADN)
-	NumArquivo     int    `json:"num_arquivo,omitempty"`     // GerarRemessa
 
-	Sub    *SubstituicaoNFSe `json:"sub,omitempty"`    // SubstituirNFSe
-	Boleto *BoletoOnline     `json:"boleto,omitempty"` // Registrar
+	Sub *SubstituicaoNFSe `json:"sub,omitempty"` // SubstituirNFSe
 }
 
 // Resposta devolve o Result da chamada mais o erro, se houve. Result e erro NÃO
