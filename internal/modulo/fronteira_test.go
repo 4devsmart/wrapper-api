@@ -14,7 +14,7 @@ const raizMod = "github.com/4devsmart/wrapper-api/"
 // modulos são os pacotes de documento fiscal. Ao adicionar um módulo novo
 // (NF-e, por exemplo), acrescente-o aqui: é o que faz este teste valer. A lista
 // é por PACOTE, não pelo segmento da rota.
-var modulos = []string{"nfse"}
+var modulos = []string{"nfse", "nfe"}
 
 // TestModuloNaoImportaModulo tranca a fronteira que dá sentido à modularização.
 //

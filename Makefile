@@ -63,6 +63,16 @@ golden-nfse:
 	@test -n "$(WRAPPER_API_URL)" || { echo "defina WRAPPER_API_URL"; exit 1; }
 	CGO_ENABLED=0 go test -tags integracao -run TestGoldenXML -count=1 ./internal/nfse -args -atualizar-golden
 
+## test-integracao-nfe: gera as fixtures da NF-e contra uma API com worker e compara com o golden
+test-integracao-nfe:
+	@test -n "$(WRAPPER_API_URL)" || { echo "defina WRAPPER_API_URL"; exit 1; }
+	CGO_ENABLED=0 go test -tags integracao -run TestGoldenXML -count=1 -v ./internal/nfe
+
+## golden-nfe: regrava internal/nfe/testdata/golden_xml contra uma API com worker. Revise o diff.
+golden-nfe:
+	@test -n "$(WRAPPER_API_URL)" || { echo "defina WRAPPER_API_URL"; exit 1; }
+	CGO_ENABLED=0 go test -tags integracao -run TestGoldenXML -count=1 ./internal/nfe -args -atualizar-golden
+
 ## test-cgo: type-check e link do binding cgo contra as .so (não executa a lib)
 test-cgo:
 	@test -f "$(ACBRLIBS)/libacbrnfse64.so" || { \

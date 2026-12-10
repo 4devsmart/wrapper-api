@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"regexp"
@@ -12,10 +13,15 @@ type gerador struct {
 	tipos     map[string]tipoInfo
 	enums     map[string][]opcao
 	glossario map[string]string
-	grupos    map[string]string
-	feitos    map[string]bool
-	saida     map[string]string
-	apelidos  map[string]string
+	// doPacote é o glossário próprio de cada documento (internal/<pacote>/
+	// glossario.tsv), consultado antes do comum: o mesmo nome de campo pode ter
+	// sentido diferente em documentos diferentes, e uma entrada nova no comum
+	// mudaria em silêncio a descrição do outro.
+	doPacote map[string]map[string]string
+	grupos   map[string]string
+	feitos   map[string]bool
+	saida    map[string]string
+	apelidos map[string]string
 }
 
 func (g *gerador) nome(pacote, tipo string) string {
@@ -118,7 +124,7 @@ func (g *gerador) achatar(b *strings.Builder, pacote, tipo string) {
 func (g *gerador) escreverCampo(b *strings.Builder, pacote, jsonNome string, f *ast.Field, ind string) {
 	desc := semDetalheDeImplementacao(semNomeDoTipoGo(descricaoCampo(f), "", jsonNome))
 	if desc == "" {
-		desc = g.glossario[jsonNome]
+		desc = cmp.Or(g.doPacote[pacote][jsonNome], g.glossario[jsonNome])
 	}
 	opcoes := g.enums[chave(pacote, valorTagCampo(f, "enum"))]
 	if len(opcoes) > 0 {

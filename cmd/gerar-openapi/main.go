@@ -29,12 +29,14 @@ var raizes = []raiz{
 	{"nfse", "DPSPedido", "NfseDocumento"},
 	{"nfse", "CancelamentoPedido", "NfseEventoCancelamento"},
 	{"nfse", "SubstituicaoPedido", "NfseEventoSubstituicao"},
+	{"nfe", "PedidoEmissao", "NfeDocumento"},
 }
 
 // prefixo do pacote no nome do schema: o mesmo nome de tipo em dois pacotes
 // são estruturas DIFERENTES, e achatá-las num nome só produziria uma spec errada.
 var prefixo = map[string]string{
 	"nfse": "Nfse",
+	"nfe":  "Nfe",
 }
 
 const (
@@ -60,7 +62,7 @@ func executar() error {
 // gerarBloco monta o bloco de schemas a partir do fonte, lido a partir da raiz
 // do repositório.
 func gerarBloco() (string, error) {
-	pacotes := []string{"nfse"}
+	pacotes := []string{"nfse", "nfe"}
 	tipos, err := carregarTipos(pacotes)
 	if err != nil {
 		return "", err
@@ -78,7 +80,17 @@ func gerarBloco() (string, error) {
 		return "", err
 	}
 
-	g := &gerador{tipos: tipos, enums: enums, glossario: glossario, grupos: grupos, feitos: map[string]bool{}, saida: map[string]string{}, apelidos: map[string]string{}}
+	doPacote := map[string]map[string]string{}
+	for _, p := range pacotes {
+		if doPacote[p], err = carregarGlossario("internal/" + p + "/glossario.tsv"); err != nil {
+			return "", err
+		}
+	}
+
+	g := &gerador{
+		tipos: tipos, enums: enums, glossario: glossario, doPacote: doPacote, grupos: grupos,
+		feitos: map[string]bool{}, saida: map[string]string{}, apelidos: map[string]string{},
+	}
 	for _, r := range raizes {
 		if _, ok := tipos[chave(r.Pacote, r.Tipo)]; !ok {
 			return "", fmt.Errorf("raiz %s.%s não encontrada", r.Pacote, r.Tipo)

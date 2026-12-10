@@ -115,6 +115,22 @@ var ufPorCodigo = map[int]string{
 	50: "MS", 51: "MT", 52: "GO", 53: "DF",
 }
 
+// UFDoCodigo devolve a sigla da UF pelo código IBGE (o cUF), ou "" se o
+// código não é de UF nenhuma.
+func UFDoCodigo(cuf int) string { return ufPorCodigo[cuf] }
+
+// CodigoDaUF devolve o código IBGE da UF pela sigla, ou 0 se a sigla não é de
+// UF nenhuma.
+func CodigoDaUF(uf string) int {
+	uf = strings.ToUpper(strings.TrimSpace(uf))
+	for c, s := range ufPorCodigo {
+		if s == uf {
+			return c
+		}
+	}
+	return 0
+}
+
 // LocalDoCodigoUF devolve o fuso a partir do CÓDIGO da UF (campo cUF). É este o
 // caminho a usar nos documentos: a lib carimba o offset com GetUTC(cUF), então
 // derivar o nosso fuso de qualquer outro campo (UFIni, por exemplo) produziria

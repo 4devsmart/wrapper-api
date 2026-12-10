@@ -3,6 +3,8 @@ package nfe
 import (
 	"fmt"
 	"strings"
+
+	"github.com/4devsmart/wrapper-api/internal/platform/inifmt"
 )
 
 // Limites de ocorrência do leiaute 4.00 que o JSON não tem como expressar.
@@ -36,6 +38,10 @@ func Validar(p PedidoEmissao) error {
 	v := &validador{}
 	inf := p.InfNFe
 	v.umDe("infNFe.emit", "CNPJ ou CPF", inf.Emit.CNPJ != "", inf.Emit.CPF != "")
+	// A UF do emitente vira o cUF da chave e escolhe o webservice da SEFAZ.
+	if inifmt.CodigoDaUF(inf.Emit.EnderEmit.UF) == 0 {
+		v.add("infNFe.emit.enderEmit.UF: informe a sigla de uma UF (veio %q)", inf.Emit.EnderEmit.UF)
+	}
 	if d := inf.Dest; d != nil {
 		// idEstrangeiro pode ir vazio (estrangeiro sem documento), então aqui
 		// só se recusa o excesso.

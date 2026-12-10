@@ -153,6 +153,16 @@ tags:
       O município decide tudo. Consulte `/nfse/municipios/{codigo}` antes de
       montar para saber se é atendido e por quem. A recuperação de uma
       transmissão perdida é `/nfse/consulta-dps`, com o `id_dps`.
+  - name: nfe
+    description: |
+      **Nota Fiscal eletrônica, modelo 55**, leiaute 4.00 com os grupos da
+      Reforma Tributária (IBS, CBS e Imposto Seletivo). A NFC-e (modelo 65) não
+      é atendida.
+
+      O fluxo é gerar, guardar a chave e o XML, e transmitir. A UF do emitente
+      escolhe o webservice da SEFAZ. A recuperação de uma transmissão perdida é
+      `/nfe/consulta` com o `xml_b64` da geração: na nota autorizada, devolve o
+      nfeProc.
 
 paths:
   /healthz:
@@ -660,6 +670,132 @@ paths:
                       cancelamento: { type: boolean, description: "true quando o cancelamento funciona neste município." }
                       substituicao: { type: boolean, description: "true quando a substituição funciona neste município." }
 
+  /v1/nfe/xml:
+    post:
+      tags: [nfe]
+      summary: Gera o XML da NF-e
+      description: |
+        Monta a NF-e a partir do JSON e roda as regras de negócio da biblioteca
+        fiscal, sem certificado e sem rede. Devolve a **chave de acesso** junto
+        com o XML: guarde as duas antes de transmitir, porque é com elas que se
+        recupera uma transmissão cujo desfecho se perdeu.
+
+        O JSON segue os nomes do leiaute (`infNFe.ide.natOp`,
+        `infNFe.det[].prod.CFOP`). Escolhas que o leiaute não admite, como dois
+        grupos de ICMS no mesmo item ou CNPJ e CPF juntos, são recusadas com 400
+        `pedido_invalido`, e `detalhes.problemas` traz todas de uma vez.
+
+        `validacao.ok` false não impede a geração: as rejeições vêm em
+        `validacao.mensagens`, e transmitir assim é decisão sua.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NfeDocumento" }
+      responses:
+        "200":
+          description: NF-e montada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaXMLNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "422": { $ref: "#/components/responses/Erro422" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
+  /v1/nfe/transmissao:
+    post:
+      tags: [nfe]
+      summary: Transmite a NF-e à SEFAZ
+      description: |
+        Assina com o certificado, valida no XSD e envia de forma síncrona à
+        SEFAZ da UF da chave. Falha no XSD é 422 `schema_invalido`, e nada foi
+        enviado.
+
+        Autorizada responde 200 com o protocolo e o nfeProc em `xml_b64`, que é
+        o documento a guardar. Denegada responde 422 e também traz o nfeProc: o
+        número foi consumido e o documento denegado se guarda. Rejeitada
+        responde 422 com `cstat` e `motivo`, sem XML.
+
+        502 `desfecho_indeterminado` quer dizer que a nota PODE ter chegado à
+        SEFAZ. Não reenvie: consulte com o `xml_b64` da geração.
+
+        O ambiente sai do tpAmb do XML. Informado e diferente dele, a resposta é
+        400 `ambiente_divergente`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoTransmissaoNFe" }
+      responses:
+        "200":
+          description: Autorizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesfechoNFe" }
+        "202":
+          description: Lote recebido e ainda sem desfecho; consulte pela chave
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesfechoNFe" }
+        "422":
+          description: Rejeitada ou denegada, ou recusada no XSD antes do envio
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesfechoNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "502": { $ref: "#/components/responses/Erro502" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
+  /v1/nfe/consulta:
+    post:
+      tags: [nfe]
+      summary: Situação da NF-e na SEFAZ (recuperação)
+      description: |
+        Pela `chave`, diz a situação: autorizado, denegado, cancelado,
+        inexistente ou rejeitado. Pelo `xml_b64` da geração, faz o mesmo e, na
+        nota autorizada ou denegada, devolve o nfeProc: é como se recupera uma
+        transmissão que terminou em `desfecho_indeterminado`.
+
+        O nfeProc só é devolvido quando a assinatura confere com o protocolo da
+        SEFAZ. Sem isso, a resposta traz `xml_pendente: true`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoConsultaNFe" }
+      responses:
+        "200":
+          description: Situação consultada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesfechoNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "422": { $ref: "#/components/responses/Erro422" }
+        "502": { $ref: "#/components/responses/Erro502" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
+  /v1/nfe/status:
+    post:
+      tags: [nfe]
+      summary: O webservice da SEFAZ está no ar?
+      description: |
+        Consulta o status do serviço de autorização da UF no ambiente pedido.
+        A SEFAZ exige o certificado mesmo nesta consulta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoStatusNFe" }
+      responses:
+        "200":
+          description: Status consultado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaStatusNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "502": { $ref: "#/components/responses/Erro502" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
 components:
   securitySchemes:
     bearer:
@@ -728,6 +864,73 @@ components:
         layout: { type: string, enum: [padrao_nacional, abrasf, proprio], description: "Layout resolvido pelo município. O XML devolvido é sempre deste layout." }
         provedor: { type: string, description: "Provedor de NFS-e do município. Quem o decide é o município, não o pedido." }
         validacao: { $ref: "#/components/schemas/Validacao" }
+
+    RespostaXMLNFe:
+      type: object
+      description: "Retorno da geração da NF-e: o XML e a chave, antes de qualquer transmissão."
+      properties:
+        chave: { type: string, description: "Chave de acesso, 44 dígitos. Guarde-a com o XML: é ela que recupera a transmissão." }
+        referencia: { type: string, description: "A referencia do pedido, devolvida como veio." }
+        xml_b64: { type: string, format: byte, description: "A NF-e montada, em base64, sem assinatura." }
+        assinado: { type: boolean, description: "Sempre false. A NF-e é assinada na transmissão, com o certificado." }
+        validacao: { $ref: "#/components/schemas/Validacao" }
+
+    PedidoTransmissaoNFe:
+      type: object
+      description: "Corpo da transmissão da NF-e."
+      required: [xml_b64, certificado]
+      properties:
+        xml_b64: { type: string, format: byte, description: "A NF-e devolvida ao gerar, sem alterações." }
+        ambiente: { $ref: "#/components/schemas/Ambiente" }
+        certificado: { $ref: "#/components/schemas/Certificado" }
+
+    PedidoConsultaNFe:
+      type: object
+      description: "Consulta da NF-e na SEFAZ. Informe a chave ou o XML da geração, um dos dois."
+      required: [certificado]
+      properties:
+        chave: { type: string, description: "Chave de acesso, 44 dígitos." }
+        xml_b64: { type: string, format: byte, description: "A NF-e devolvida ao gerar. Com ela, a nota autorizada volta com o nfeProc." }
+        ambiente: { $ref: "#/components/schemas/Ambiente" }
+        certificado: { $ref: "#/components/schemas/Certificado" }
+
+    PedidoStatusNFe:
+      type: object
+      description: "Consulta do status do webservice de autorização."
+      required: [uf, certificado]
+      properties:
+        uf: { type: string, description: "Sigla da UF cujo webservice se quer consultar." }
+        ambiente: { $ref: "#/components/schemas/Ambiente" }
+        certificado: { $ref: "#/components/schemas/Certificado" }
+
+    DesfechoNFe:
+      type: object
+      description: "Situação da NF-e na SEFAZ, como a transmissão e a consulta a devolvem."
+      properties:
+        chave: { type: string, description: "Chave de acesso, 44 dígitos." }
+        status:
+          type: string
+          enum: [autorizado, denegado, rejeitado, processando, cancelado, inexistente, erro]
+          description: "Desfecho no vocabulário da API. denegado consumiu o número e o XML se guarda; rejeitado não consumiu nada."
+        cstat: { type: integer, description: "Código de status da SEFAZ, como 100 para autorizado." }
+        motivo: { type: string, description: "Descrição do status, como a SEFAZ devolveu." }
+        protocolo: { type: string, description: "Número do protocolo de autorização ou de denegação." }
+        data_recebimento: { type: string, description: "Data e hora do recebimento pela SEFAZ." }
+        xml_b64: { type: string, format: byte, description: "O nfeProc, NF-e assinada com o protocolo, em base64. É o documento a guardar." }
+        xml_pendente: { type: boolean, description: "true quando a nota tem protocolo e o nfeProc não veio. Recupere-o em /v1/nfe/consulta com o xml_b64 da geração." }
+
+    RespostaStatusNFe:
+      type: object
+      description: "Status do serviço de autorização da UF."
+      properties:
+        uf: { type: string, description: "UF consultada." }
+        ambiente: { type: string, enum: [homologacao, producao], description: "Ambiente consultado." }
+        em_operacao: { type: boolean, description: "true quando a SEFAZ responde 107, serviço em operação." }
+        cstat: { type: integer, description: "Código de status da SEFAZ. 107 em operação; 108 e 109 paralisado." }
+        motivo: { type: string, description: "Descrição do status, como a SEFAZ devolveu." }
+        tempo_medio_s: { type: integer, description: "Tempo médio de resposta do serviço, em segundos." }
+        data_retorno: { type: string, description: "Previsão de retorno, quando o serviço está paralisado." }
+        observacao: { type: string, description: "Observação da SEFAZ sobre o serviço." }
 
     PedidoTransmissaoNFSe:
       type: object
@@ -849,6 +1052,3392 @@ components:
         credenciais: { $ref: "#/components/schemas/Credenciais" }
 
     # >>> INÍCIO DOS SCHEMAS GERADOS, não edite à mão (make openapi)
+    NfeAdi:
+      type: object
+      description: 'Uma adição da DI.'
+      properties:
+        nAdicao:
+          type: integer
+          description: 'Número da adição na declaração de importação.'
+        nSeqAdic:
+          type: integer
+          description: 'Número sequencial do item dentro da adição.'
+        cFabricante:
+          type: string
+          description: 'Código do fabricante estrangeiro.'
+        vDescDI:
+          type: number
+          description: 'Valor do desconto do item na declaração de importação.'
+        nDraw:
+          type: string
+          description: 'Número do ato concessório de drawback.'
+    NfeArma:
+      type: object
+      description: 'O armamento.'
+      properties:
+        tpArma:
+          type: integer
+          description: '0=uso permitido, 1=uso restrito.'
+        nSerie:
+          type: string
+          description: 'Número de série da arma.'
+        nCano:
+          type: string
+          description: 'Número de série do cano da arma.'
+        descr:
+          type: string
+          description: 'Descrição completa da arma, com marca, calibre e modelo.'
+    NfeAutXML:
+      type: object
+      description: 'Quem pode obter o XML da nota: um CNPJ ou um CPF.'
+      properties:
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        CPF:
+          type: string
+          description: 'CPF, 11 dígitos. Aceita com ou sem máscara.'
+    NfeCIDE:
+      type: object
+      description: 'A CIDE do combustível.'
+      properties:
+        qBCProd:
+          type: number
+          description: 'Quantidade vendida, base da tributação por unidade.'
+        vAliqProd:
+          type: number
+          description: 'Alíquota por unidade, em reais.'
+        vCIDE:
+          type: number
+          description: 'Valor da CIDE.'
+    NfeCOFINS:
+      type: object
+      description: 'A COFINS do item: exatamente um dos grupos.'
+      properties:
+        COFINSAliq:
+          allOf:
+            - $ref: "#/components/schemas/NfeCOFINSAliq"
+        COFINSQtde:
+          allOf:
+            - $ref: "#/components/schemas/NfeCOFINSQtde"
+        COFINSNT:
+          allOf:
+            - $ref: "#/components/schemas/NfeCOFINSNT"
+        COFINSOutr:
+          allOf:
+            - $ref: "#/components/schemas/NfeCOFINSOutr"
+    NfeCOFINSAliq:
+      type: object
+      description: 'A COFINS por alíquota (CST 01 e 02).'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        pCOFINS:
+          type: number
+          description: 'Alíquota da COFINS, em percentual.'
+        vCOFINS:
+          type: number
+          description: 'Valor da COFINS.'
+    NfeCOFINSNT:
+      type: object
+      description: 'A COFINS não tributada (CST 04 a 09).'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+    NfeCOFINSOutr:
+      type: object
+      description: 'A COFINS das outras operações.'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        pCOFINS:
+          type: number
+          description: 'Alíquota da COFINS, em percentual.'
+        qBCProd:
+          type: number
+          description: 'Quantidade vendida, base da tributação por unidade.'
+        vAliqProd:
+          type: number
+          description: 'Alíquota por unidade, em reais.'
+        vCOFINS:
+          type: number
+          description: 'Valor da COFINS.'
+    NfeCOFINSQtde:
+      type: object
+      description: 'A COFINS por quantidade (CST 03).'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+        qBCProd:
+          type: number
+          description: 'Quantidade vendida, base da tributação por unidade.'
+        vAliqProd:
+          type: number
+          description: 'Alíquota por unidade, em reais.'
+        vCOFINS:
+          type: number
+          description: 'Valor da COFINS.'
+    NfeCOFINSST:
+      type: object
+      description: 'A COFINS substituição tributária.'
+      properties:
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        pCOFINS:
+          type: number
+          description: 'Alíquota da COFINS, em percentual.'
+        qBCProd:
+          type: number
+          description: 'Quantidade vendida, base da tributação por unidade.'
+        vAliqProd:
+          type: number
+          description: 'Alíquota por unidade, em reais.'
+        vCOFINS:
+          type: number
+          description: 'Valor da COFINS.'
+        indSomaCOFINSST:
+          type: integer
+          description: 'Indica se a COFINS ST compõe o valor total da nota. 0 = não; 1 = sim.'
+    NfeCard:
+      type: object
+      description: 'O cartão, PIX ou outro meio eletrônico.'
+      properties:
+        tpIntegra:
+          type: integer
+          description: '1=integrado à automação, 2=não integrado.'
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        tBand:
+          type: string
+          description: 'Bandeira do cartão. 01 = Visa; 02 = Mastercard; 03 = American Express; 04 = Sorocred; 05 = Diners; 06 = Elo; 07 = Hipercard; 08 = Aura; 09 = Cabal; 99 = outros.'
+        cAut:
+          type: string
+          description: 'Número de autorização da operação com cartão.'
+        CNPJReceb:
+          type: string
+          description: 'CNPJ do beneficiário do pagamento.'
+        idTermPag:
+          type: string
+          description: 'Identificador do terminal de pagamento.'
+    NfeCobr:
+      type: object
+      description: 'A cobrança: fatura e duplicatas.'
+      properties:
+        fat:
+          allOf:
+            - $ref: "#/components/schemas/NfeFat"
+        dup:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeDup"
+          description: 'Duplicatas da cobrança.'
+    NfeComb:
+      type: object
+      description: 'O combustível.'
+      properties:
+        cProdANP:
+          type: string
+          description: 'Código do produto na tabela da ANP.'
+        descANP:
+          type: string
+          description: 'Descrição do produto na tabela da ANP.'
+        pGLP:
+          type: number
+          description: 'Percentual de GLP derivado de petróleo no produto.'
+        pGNn:
+          type: number
+          description: 'Percentual de gás natural nacional no GLP.'
+        pGNi:
+          type: number
+          description: 'Percentual de gás natural importado no GLP.'
+        vPart:
+          type: number
+          description: 'Valor da parcela, na operação de crédito.'
+        CODIF:
+          type: string
+          description: 'Código de autorização do Sistema de Controle do Fisco para combustíveis.'
+        qTemp:
+          type: number
+          description: 'Quantidade de combustível faturada à temperatura ambiente.'
+        UFCons:
+          type: string
+          description: 'UF de consumo do combustível.'
+        CIDE:
+          allOf:
+            - $ref: "#/components/schemas/NfeCIDE"
+        encerrante:
+          allOf:
+            - $ref: "#/components/schemas/NfeEncerrante"
+        pBio:
+          type: number
+          description: 'Percentual de biocombustível na mistura.'
+        origComb:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeOrigComb"
+          description: 'Origem do combustível, por UF e percentual.'
+    NfeCompra:
+      type: object
+      description: 'As informações de compra.'
+      properties:
+        xNEmp:
+          type: string
+          description: 'Nota de empenho, na compra pública.'
+        xPed:
+          type: string
+          description: 'Número do pedido do tomador.'
+        xCont:
+          type: string
+          description: 'Informação do contrato, na compra.'
+    NfeDFeReferenciado:
+      type: object
+      description: 'O item de outro documento que este item referencia.'
+      properties:
+        chaveAcesso:
+          type: string
+          description: 'Chave de acesso do documento fiscal eletrônico referenciado, 44 dígitos.'
+        nItem:
+          type: integer
+          description: 'Número do item no documento referenciado.'
+    NfeDI:
+      type: object
+      description: 'A declaração de importação.'
+      properties:
+        nDI:
+          type: string
+          description: 'Número da declaração de importação.'
+        dDI:
+          type: string
+          format: date
+          description: 'Data no formato AAAA-MM-DD. Também aceita DD/MM/AAAA e RFC 3339, caso em que a hora é descartada.'
+        xLocDesemb:
+          type: string
+          description: 'Local do desembaraço aduaneiro.'
+        UFDesemb:
+          type: string
+          description: 'UF do desembaraço aduaneiro.'
+        dDesemb:
+          type: string
+          format: date
+          description: 'Data no formato AAAA-MM-DD. Também aceita DD/MM/AAAA e RFC 3339, caso em que a hora é descartada.'
+        tpViaTransp:
+          type: integer
+          description: 'Via de transporte internacional da importação. 1 = marítima; 2 = fluvial; 3 = lacustre; 4 = aérea; 5 = postal; 6 = ferroviária; 7 = rodoviária; 8 = conduto; 9 = meios próprios; 10 = entrada ou saída ficta; 11 = courier; 12 = em mãos; 13 = por reboque.'
+        vAFRMM:
+          type: number
+          description: 'Valor do Adicional ao Frete para Renovação da Marinha Mercante.'
+        tpIntermedio:
+          type: integer
+          description: 'Forma da importação. 1 = por conta própria; 2 = por conta e ordem; 3 = por encomenda.'
+        CNPJ:
+          type: string
+          description: 'adquirente ou encomendante.'
+        UFTerceiro:
+          type: string
+          description: 'UF do terceiro, na importação por conta e ordem ou por encomenda.'
+        cExportador:
+          type: string
+          description: 'Código do exportador estrangeiro.'
+        adi:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeAdi"
+          description: 'Adições da declaração de importação.'
+    NfeDestinatario:
+      type: object
+      description: 'O destinatário: um CNPJ, um CPF ou um idEstrangeiro.'
+      properties:
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        CPF:
+          type: string
+          description: 'CPF, 11 dígitos. Aceita com ou sem máscara.'
+        idEstrangeiro:
+          type: string
+          description: 'Documento do destinatário estrangeiro. Pode ir vazio quando não há.'
+        xNome:
+          type: string
+          description: 'Razão social ou nome.'
+        enderDest:
+          allOf:
+            - $ref: "#/components/schemas/NfeEndereco"
+        indIEDest:
+          type: integer
+          description: '1=contribuinte, 2=isento, 9=não contribuinte; omitido = 1.'
+        IE:
+          type: string
+          description: 'Inscrição estadual. Use ISENTO quando isento.'
+        ISUF:
+          type: string
+          description: 'Inscrição do destinatário na SUFRAMA.'
+        IM:
+          type: string
+          description: 'Inscrição municipal.'
+        email:
+          type: string
+          description: 'Endereço de e-mail.'
+    NfeDet:
+      type: object
+      description: 'Um item da nota. A ordem na lista é o nItem: a biblioteca numera os itens pela posição, e um nItem informado fora de ordem seria ignorado.'
+      properties:
+        prod:
+          allOf:
+            - $ref: "#/components/schemas/NfeProd"
+        imposto:
+          allOf:
+            - $ref: "#/components/schemas/NfeImposto"
+        impostoDevol:
+          allOf:
+            - $ref: "#/components/schemas/NfeImpostoDevol"
+        infAdProd:
+          type: string
+          description: 'Informações adicionais do item, impressas no DANFE.'
+        obsItem:
+          allOf:
+            - $ref: "#/components/schemas/NfeObsItem"
+        vItem:
+          type: number
+          description: 'valor do item na Reforma Tributária.'
+        DFeReferenciado:
+          allOf:
+            - $ref: "#/components/schemas/NfeDFeReferenciado"
+    NfeDetExport:
+      type: object
+      description: 'O detalhe da exportação do item.'
+      properties:
+        nDraw:
+          type: string
+          description: 'Número do ato concessório de drawback.'
+        exportInd:
+          allOf:
+            - $ref: "#/components/schemas/NfeExportInd"
+    NfeDetPag:
+      type: object
+      description: 'Uma forma de pagamento.'
+      properties:
+        indPag:
+          type: integer
+          description: '0=à vista, 1=a prazo.'
+        tPag:
+          type: string
+          description: 'Meio de pagamento, na tabela da SEFAZ. 01 = dinheiro; 03 = cartão de crédito; 04 = cartão de débito; 15 = boleto; 17 = PIX; 90 = sem pagamento; 99 = outros.'
+        xPag:
+          type: string
+          description: 'Descrição do meio de pagamento, quando tPag é 99.'
+        vPag:
+          type: number
+          description: 'Valor pago nesta forma de pagamento.'
+        dPag:
+          type: string
+          format: date
+          description: 'Data no formato AAAA-MM-DD. Também aceita DD/MM/AAAA e RFC 3339, caso em que a hora é descartada.'
+        CNPJPag:
+          type: string
+          description: 'CNPJ de quem recebeu o pagamento, quando diferente do emitente.'
+        UFPag:
+          type: string
+          description: 'UF de quem recebeu o pagamento.'
+        card:
+          allOf:
+            - $ref: "#/components/schemas/NfeCard"
+    NfeDocumento:
+      type: object
+      description: 'O corpo da emissão da NF-e modelo 55.'
+      properties:
+        ambiente:
+          type: string
+          description: 'Ambiente de autorização. Omitir assume homologação; qualquer outro valor é recusado com 400.'
+        referencia:
+          type: string
+          description: 'id externo do cliente.'
+        infNFe:
+          allOf:
+            - $ref: "#/components/schemas/NfeInfNFe"
+    NfeDup:
+      type: object
+      description: 'Uma duplicata.'
+      properties:
+        nDup:
+          type: string
+          description: 'Número da duplicata, sequencial a partir de 001.'
+        dVenc:
+          type: string
+          format: date
+          description: 'Data no formato AAAA-MM-DD. Também aceita DD/MM/AAAA e RFC 3339, caso em que a hora é descartada.'
+        vDup:
+          type: number
+          description: 'Valor da duplicata.'
+    NfeEmitente:
+      type: object
+      description: 'O emitente da NF-e: um CNPJ ou um CPF.'
+      properties:
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        CPF:
+          type: string
+          description: 'CPF, 11 dígitos. Aceita com ou sem máscara.'
+        xNome:
+          type: string
+          description: 'Razão social ou nome.'
+        xFant:
+          type: string
+          description: 'Nome fantasia.'
+        enderEmit:
+          allOf:
+            - $ref: "#/components/schemas/NfeEndereco"
+        IE:
+          type: string
+          description: 'Inscrição estadual. Use ISENTO quando isento.'
+        IEST:
+          type: string
+          description: 'IE do substituto tributário na UF de destino.'
+        IM:
+          type: string
+          description: 'Inscrição municipal.'
+        CNAE:
+          type: string
+          description: 'Código da atividade econômica principal, quando há inscrição municipal.'
+        CRT:
+          type: integer
+          description: '1=Simples Nacional, 2=SN com excesso, 3=normal, 4=MEI.'
+        ISUFEmit:
+          type: string
+          description: 'Inscrição do emitente na SUFRAMA.'
+    NfeEncerrante:
+      type: object
+      description: 'O encerrante da bomba de combustível.'
+      properties:
+        nBico:
+          type: integer
+          description: 'Número do bico da bomba de combustível.'
+        nBomba:
+          type: integer
+          description: 'Número da bomba de combustível.'
+        nTanque:
+          type: integer
+          description: 'Número do tanque de combustível.'
+        vEncIni:
+          type: number
+          description: 'Leitura do encerrante no início do abastecimento.'
+        vEncFin:
+          type: number
+          description: 'Leitura do encerrante no fim do abastecimento.'
+    NfeEndereco:
+      type: object
+      description: 'O endereço do emitente e do destinatário.'
+      properties:
+        xLgr:
+          type: string
+          description: 'Logradouro.'
+        nro:
+          type: string
+          description: 'Número do endereço. Use SN quando não houver.'
+        xCpl:
+          type: string
+          description: 'Complemento do endereço.'
+        xBairro:
+          type: string
+          description: 'Bairro.'
+        cMun:
+          type: string
+          description: 'Código IBGE do município, 7 dígitos.'
+        xMun:
+          type: string
+          description: 'Nome do município.'
+        UF:
+          type: string
+          description: 'Sigla da unidade federativa, duas letras.'
+        CEP:
+          type: string
+          description: 'CEP, 8 dígitos, sem hífen.'
+        cPais:
+          type: integer
+          description: 'tabela BACEN; omitido = 1058 (Brasil).'
+        xPais:
+          type: string
+          description: 'Nome do país.'
+        fone:
+          type: string
+          description: 'Telefone com DDD, só dígitos.'
+    NfeExportInd:
+      type: object
+      description: 'A exportação indireta.'
+      properties:
+        nRE:
+          type: string
+          description: 'Número do registro de exportação.'
+        chNFe:
+          type: string
+          description: 'Chave de acesso da NF-e, 44 dígitos.'
+        qExport:
+          type: number
+          description: 'Quantidade exportada do item.'
+    NfeExporta:
+      type: object
+      description: 'A exportação.'
+      properties:
+        UFSaidaPais:
+          type: string
+          description: 'UF de embarque ou de transposição da fronteira.'
+        xLocExporta:
+          type: string
+          description: 'Local de embarque ou de transposição da fronteira.'
+        xLocDespacho:
+          type: string
+          description: 'Local do despacho da exportação.'
+    NfeFat:
+      type: object
+      description: 'A fatura.'
+      properties:
+        nFat:
+          type: string
+          description: 'Número da fatura.'
+        vOrig:
+          type: number
+          description: 'Valor original da fatura.'
+        vDesc:
+          type: number
+          description: 'Valor do desconto.'
+        vLiq:
+          type: number
+          description: 'Valor líquido da fatura.'
+    NfeGALCZFMCBS:
+      type: object
+      description: 'A operação em área de livre comércio ou na Zona Franca de Manaus.'
+      properties:
+        tpALCZFMCBS:
+          type: integer
+          description: 'Tipo de operação com redução da CBS na Zona Franca de Manaus ou área de livre comércio.'
+        nProcSuframa:
+          type: string
+          description: 'Número do processo de habilitação na SUFRAMA.'
+        pAliqEfetRegCBS:
+          type: number
+          description: 'Alíquota efetiva da CBS na tributação regular, em percentual.'
+        vTribRegCBS:
+          type: number
+          description: 'Valor da CBS no regime regular.'
+    NfeGAjusteCompet:
+      type: object
+      description: 'O ajuste de competência (CST 811).'
+      properties:
+        competApur:
+          type: string
+          description: 'AAAA-MM.'
+        vIBS:
+          type: number
+          description: 'Valor do IBS.'
+        vCBS:
+          type: number
+          description: 'Valor da CBS.'
+    NfeGCBS:
+      type: object
+      description: 'A CBS.'
+      properties:
+        pCBS:
+          type: number
+          description: 'Alíquota da CBS.'
+        gDif:
+          allOf:
+            - $ref: "#/components/schemas/NfeGDif"
+        gDevTrib:
+          allOf:
+            - $ref: "#/components/schemas/NfeGDevTrib"
+        gRed:
+          allOf:
+            - $ref: "#/components/schemas/NfeGRed"
+        gALCZFMCBS:
+          allOf:
+            - $ref: "#/components/schemas/NfeGALCZFMCBS"
+        vCBS:
+          type: number
+          description: 'Valor da CBS.'
+    NfeGCBSTot:
+      type: object
+      description: 'O total da CBS.'
+      properties:
+        vDif:
+          type: number
+          description: 'Valor do diferimento.'
+        vDevTrib:
+          type: number
+          description: 'Valor do tributo devolvido.'
+        vCBS:
+          type: number
+          description: 'Valor da CBS.'
+        vCredPres:
+          type: number
+          description: 'Valor do crédito presumido.'
+        vCredPresCondSus:
+          type: number
+          description: 'Valor do crédito presumido em condição suspensiva.'
+    NfeGCompraGov:
+      type: object
+      description: 'A compra governamental (Reforma Tributária).'
+      properties:
+        tpEnteGov:
+          type: integer
+          description: 'Tipo do ente governamental.'
+        pRedutor:
+          type: number
+          description: 'Percentual redutor aplicado em compra governamental.'
+        tpOperGov:
+          type: integer
+          description: 'Tipo de operação na compra governamental.'
+        refDFeAnt:
+          type: array
+          items:
+            type: string
+          description: 'chaves dos documentos anteriores.'
+    NfeGCred:
+      type: object
+      description: 'O crédito presumido do ICMS do item.'
+      properties:
+        cCredPresumido:
+          type: string
+          description: 'Código do benefício de crédito presumido na UF.'
+        pCredPresumido:
+          type: number
+          description: 'Percentual do crédito presumido do ICMS.'
+        vCredPresumido:
+          type: number
+          description: 'Valor do crédito presumido do ICMS.'
+    NfeGCredPres:
+      type: object
+      description: 'O crédito presumido de um dos dois tributos: vCredPres ou, sob condição suspensiva, vCredPresCondSus.'
+      properties:
+        pCredPres:
+          type: number
+          description: 'Percentual do crédito presumido.'
+        vCredPres:
+          type: number
+          description: 'Valor do crédito presumido.'
+        vCredPresCondSus:
+          type: number
+          description: 'Valor do crédito presumido em condição suspensiva.'
+    NfeGCredPresIBSZFM:
+      type: object
+      description: 'O crédito presumido do IBS na Zona Franca de Manaus.'
+      properties:
+        competApur:
+          type: string
+          description: 'AAAA-MM.'
+        tpCredPresIBSZFM:
+          type: string
+          description: 'Tipo do crédito presumido do IBS na Zona Franca de Manaus.'
+        vCredPresIBSZFM:
+          type: number
+          description: 'Valor do crédito presumido do IBS na Zona Franca de Manaus.'
+    NfeGCredPresOper:
+      type: object
+      description: 'O crédito presumido da operação.'
+      properties:
+        vBCCredPres:
+          type: number
+          description: 'Base de cálculo do crédito presumido.'
+        cCredPres:
+          type: string
+          description: 'Código do crédito presumido.'
+        gIBSCredPres:
+          allOf:
+            - $ref: "#/components/schemas/NfeGCredPres"
+        gCBSCredPres:
+          allOf:
+            - $ref: "#/components/schemas/NfeGCredPres"
+    NfeGDevTrib:
+      type: object
+      description: 'A devolução de tributos.'
+      properties:
+        pDevTrib:
+          type: number
+          description: 'Percentual do tributo devolvido.'
+        vDevTrib:
+          type: number
+          description: 'Valor do tributo devolvido.'
+    NfeGDif:
+      type: object
+      description: 'O diferimento.'
+      properties:
+        pDif:
+          type: number
+          description: 'Percentual do diferimento.'
+        vDif:
+          type: number
+          description: 'Valor do diferimento.'
+    NfeGEstornoCred:
+      type: object
+      description: 'O estorno de crédito.'
+      properties:
+        vIBSEstCred:
+          type: number
+          description: 'Valor do estorno de crédito do IBS.'
+        vCBSEstCred:
+          type: number
+          description: 'Valor do estorno de crédito da CBS.'
+    NfeGEstornoCredTot:
+      type: object
+      description: 'O total do estorno de crédito.'
+      properties:
+        vIBSEstCred:
+          type: number
+          description: 'Valor do estorno de crédito do IBS.'
+        vCBSEstCred:
+          type: number
+          description: 'Valor do estorno de crédito da CBS.'
+    NfeGIBSCBS:
+      type: object
+      description: 'O cálculo do IBS e da CBS.'
+      properties:
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        gIBSUF:
+          allOf:
+            - $ref: "#/components/schemas/NfeGIBSUF"
+        gIBSMun:
+          allOf:
+            - $ref: "#/components/schemas/NfeGIBSMun"
+        vIBS:
+          type: number
+          description: 'Valor do IBS.'
+        gCBS:
+          allOf:
+            - $ref: "#/components/schemas/NfeGCBS"
+        gTribRegular:
+          allOf:
+            - $ref: "#/components/schemas/NfeGTribRegular"
+        gTribCompraGov:
+          allOf:
+            - $ref: "#/components/schemas/NfeGTribCompraGov"
+    NfeGIBSCBSMono:
+      type: object
+      description: 'A tributação monofásica (combustíveis): ad rem ou ad valorem, separadamente para o IBS e para a CBS.'
+      properties:
+        gIBSMonoAdRem:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoIBSAdRem"
+        gIBSMonoAdValorem:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoIBSAdValorem"
+        gCBSMonoAdRem:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoCBSAdRem"
+        gCBSMonoAdValorem:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoCBSAdValorem"
+        vTotIBSMonoItem:
+          type: number
+          description: 'Total do IBS monofásico do item.'
+        vTotCBSMonoItem:
+          type: number
+          description: 'Total da CBS monofásica do item.'
+    NfeGIBSMun:
+      type: object
+      description: 'O IBS do município.'
+      properties:
+        pIBSMun:
+          type: number
+          description: 'Alíquota do IBS municipal.'
+        gDif:
+          allOf:
+            - $ref: "#/components/schemas/NfeGDif"
+        gDevTrib:
+          allOf:
+            - $ref: "#/components/schemas/NfeGDevTrib"
+        gRed:
+          allOf:
+            - $ref: "#/components/schemas/NfeGRed"
+        vIBSMun:
+          type: number
+          description: 'Valor do IBS municipal.'
+    NfeGIBSMunTot:
+      type: object
+      description: 'O total do IBS do município.'
+      properties:
+        vDif:
+          type: number
+          description: 'Valor do diferimento.'
+        vDevTrib:
+          type: number
+          description: 'Valor do tributo devolvido.'
+        vIBSMun:
+          type: number
+          description: 'Valor do IBS municipal.'
+    NfeGIBSTot:
+      type: object
+      description: 'O total do IBS.'
+      properties:
+        gIBSUF:
+          allOf:
+            - $ref: "#/components/schemas/NfeGIBSUFTot"
+        gIBSMun:
+          allOf:
+            - $ref: "#/components/schemas/NfeGIBSMunTot"
+        vIBS:
+          type: number
+          description: 'Valor do IBS.'
+        vCredPres:
+          type: number
+          description: 'Valor do crédito presumido.'
+        vCredPresCondSus:
+          type: number
+          description: 'Valor do crédito presumido em condição suspensiva.'
+    NfeGIBSUF:
+      type: object
+      description: 'O IBS da UF.'
+      properties:
+        pIBSUF:
+          type: number
+          description: 'Alíquota do IBS estadual.'
+        gDif:
+          allOf:
+            - $ref: "#/components/schemas/NfeGDif"
+        gDevTrib:
+          allOf:
+            - $ref: "#/components/schemas/NfeGDevTrib"
+        gRed:
+          allOf:
+            - $ref: "#/components/schemas/NfeGRed"
+        vIBSUF:
+          type: number
+          description: 'Valor do IBS estadual.'
+    NfeGIBSUFTot:
+      type: object
+      description: 'O total do IBS da UF.'
+      properties:
+        vDif:
+          type: number
+          description: 'Valor do diferimento.'
+        vDevTrib:
+          type: number
+          description: 'Valor do tributo devolvido.'
+        vIBSUF:
+          type: number
+          description: 'Valor do IBS estadual.'
+    NfeGMonoCBSAdRem:
+      type: object
+      description: 'A CBS monofásica ad rem.'
+      properties:
+        gMonoPadrao:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoPadraoCBSQtde"
+        gMonoReten:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoRetenCBSQtde"
+        gMonoRet:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoRetCBS"
+        gpBioDiferenca:
+          allOf:
+            - $ref: "#/components/schemas/NfeGpBioDiferencaCBS"
+    NfeGMonoCBSAdValorem:
+      type: object
+      description: 'A CBS monofásica ad valorem.'
+      properties:
+        gMonoPadrao:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoPadraoCBSAliq"
+        gMonoReten:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoRetenCBSAliq"
+        gMonoRet:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoRetCBS"
+        gpBioDiferenca:
+          allOf:
+            - $ref: "#/components/schemas/NfeGpBioDiferencaCBS"
+    NfeGMonoIBSAdRem:
+      type: object
+      description: 'O IBS monofásico ad rem.'
+      properties:
+        gMonoPadrao:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoPadraoIBSQtde"
+        gMonoReten:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoRetenIBSQtde"
+        gMonoRet:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoRetIBS"
+        gpBioDiferenca:
+          allOf:
+            - $ref: "#/components/schemas/NfeGpBioDiferencaIBS"
+    NfeGMonoIBSAdValorem:
+      type: object
+      description: 'O IBS monofásico ad valorem.'
+      properties:
+        gMonoPadrao:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoPadraoIBSAliq"
+        gMonoReten:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoRetenAliq"
+        gMonoRet:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoRetIBS"
+        gpBioDiferenca:
+          allOf:
+            - $ref: "#/components/schemas/NfeGpBioDiferencaIBS"
+    NfeGMonoPadraoCBSAliq:
+      type: object
+      description: 'A monofasia padrão da CBS por alíquota.'
+      properties:
+        vBCMono:
+          type: number
+          description: 'Base de cálculo na monofasia ad valorem.'
+        pAliqMonoCBS:
+          type: number
+          description: 'Alíquota da CBS na monofasia ad valorem, em percentual.'
+        vCBSMono:
+          type: number
+          description: 'Valor da CBS monofásica.'
+    NfeGMonoPadraoCBSQtde:
+      type: object
+      description: 'A monofasia padrão da CBS por quantidade.'
+      properties:
+        qBCMono:
+          type: number
+          description: 'Quantidade tributada na monofasia.'
+        adRemCBS:
+          type: number
+          description: 'Alíquota ad rem da CBS na monofasia, em reais por unidade de medida.'
+        vCBSMono:
+          type: number
+          description: 'Valor da CBS monofásica.'
+    NfeGMonoPadraoIBSAliq:
+      type: object
+      description: 'A monofasia padrão do IBS por alíquota.'
+      properties:
+        vBCMono:
+          type: number
+          description: 'Base de cálculo na monofasia ad valorem.'
+        pAliqMonoUF:
+          type: number
+          description: 'Alíquota do IBS estadual na monofasia ad valorem, em percentual.'
+        vIBSMonoUF:
+          type: number
+          description: 'Valor do IBS estadual monofásico.'
+        pAliqMonoMun:
+          type: number
+          description: 'Alíquota do IBS municipal na monofasia ad valorem, em percentual.'
+        vIBSMonoMun:
+          type: number
+          description: 'Valor do IBS municipal monofásico.'
+        vIBSMono:
+          type: number
+          description: 'Valor do IBS monofásico.'
+    NfeGMonoPadraoIBSQtde:
+      type: object
+      description: 'A monofasia padrão do IBS por quantidade.'
+      properties:
+        qBCMono:
+          type: number
+          description: 'Quantidade tributada na monofasia.'
+        adRemIBS:
+          type: number
+          description: 'Alíquota ad rem do IBS na monofasia, em reais por unidade de medida.'
+        vIBSMono:
+          type: number
+          description: 'Valor do IBS monofásico.'
+    NfeGMonoRetCBS:
+      type: object
+      description: 'A CBS monofásica retida anteriormente.'
+      properties:
+        vCBSMonoRet:
+          type: number
+          description: 'Valor da CBS monofásica retida anteriormente.'
+    NfeGMonoRetIBS:
+      type: object
+      description: 'O IBS monofásico retido anteriormente.'
+      properties:
+        vIBSMonoRet:
+          type: number
+          description: 'Valor do IBS monofásico retido anteriormente.'
+    NfeGMonoRetenAliq:
+      type: object
+      description: 'A monofasia sujeita a retenção do IBS por alíquota.'
+      properties:
+        vBCMonoReten:
+          type: number
+          description: 'Base de cálculo do tributo retido na monofasia.'
+        pAliqMonoReten:
+          type: number
+          description: 'Alíquota do tributo retido na monofasia, em percentual.'
+        vIBSMonoReten:
+          type: number
+          description: 'Valor do IBS retido.'
+    NfeGMonoRetenCBSAliq:
+      type: object
+      description: 'A monofasia sujeita a retenção da CBS por alíquota.'
+      properties:
+        vBCMonoReten:
+          type: number
+          description: 'Base de cálculo do tributo retido na monofasia.'
+        pAliqMonoReten:
+          type: number
+          description: 'Alíquota do tributo retido na monofasia, em percentual.'
+        vCBSMonoReten:
+          type: number
+          description: 'Valor da CBS retida.'
+    NfeGMonoRetenCBSQtde:
+      type: object
+      description: 'A monofasia sujeita a retenção da CBS por quantidade.'
+      properties:
+        qBCMonoReten:
+          type: number
+          description: 'Quantidade tributada no tributo retido.'
+        adRemCBSReten:
+          type: number
+          description: 'Alíquota ad rem da CBS retida, em reais por unidade de medida.'
+        vCBSMonoReten:
+          type: number
+          description: 'Valor da CBS retida.'
+    NfeGMonoRetenIBSQtde:
+      type: object
+      description: 'A monofasia sujeita a retenção do IBS por quantidade.'
+      properties:
+        qBCMonoReten:
+          type: number
+          description: 'Quantidade tributada no tributo retido.'
+        adRemIBSReten:
+          type: number
+          description: 'Alíquota ad rem do IBS retido, em reais por unidade de medida.'
+        vIBSMonoReten:
+          type: number
+          description: 'Valor do IBS retido.'
+    NfeGMonoTot:
+      type: object
+      description: 'O total da monofasia.'
+      properties:
+        vIBSMono:
+          type: number
+          description: 'Valor do IBS monofásico.'
+        vCBSMono:
+          type: number
+          description: 'Valor da CBS monofásica.'
+        vIBSMonoReten:
+          type: number
+          description: 'Valor do IBS retido.'
+        vCBSMonoReten:
+          type: number
+          description: 'Valor da CBS retida.'
+        vIBSMonoRet:
+          type: number
+          description: 'Valor do IBS monofásico retido anteriormente.'
+        vCBSMonoRet:
+          type: number
+          description: 'Valor da CBS monofásica retida anteriormente.'
+    NfeGPagAntecipado:
+      type: object
+      description: 'As notas de antecipação de pagamento referenciadas.'
+      properties:
+        refNFe:
+          type: array
+          items:
+            type: string
+          description: 'Chave de acesso da NF-e referenciada, 44 dígitos.'
+    NfeGRed:
+      type: object
+      description: 'A redução de alíquota.'
+      properties:
+        pRedAliq:
+          type: number
+          description: 'Percentual de redução da alíquota.'
+        pAliqEfet:
+          type: number
+          description: 'Alíquota efetiva, em percentual, depois das reduções.'
+    NfeGTransfCred:
+      type: object
+      description: 'A transferência de crédito (CST 800).'
+      properties:
+        vIBS:
+          type: number
+          description: 'Valor do IBS.'
+        vCBS:
+          type: number
+          description: 'Valor da CBS.'
+    NfeGTribCompraGov:
+      type: object
+      description: 'A composição do IBS e da CBS em compra governamental.'
+      properties:
+        pAliqIBSUF:
+          type: number
+          description: 'Alíquota do IBS estadual, em percentual.'
+        vTribIBSUF:
+          type: number
+          description: 'Valor do IBS estadual na compra governamental.'
+        pAliqIBSMun:
+          type: number
+          description: 'Alíquota do IBS municipal, em percentual.'
+        vTribIBSMun:
+          type: number
+          description: 'Valor do IBS municipal na compra governamental.'
+        pAliqCBS:
+          type: number
+          description: 'Alíquota da CBS, em percentual.'
+        vTribCBS:
+          type: number
+          description: 'Valor da CBS na compra governamental.'
+    NfeGTribRegular:
+      type: object
+      description: 'A tributação regular, informada quando a operação depende de condição resolutória.'
+      properties:
+        CSTReg:
+          type: string
+          description: 'CST do regime específico (Reforma Tributária).'
+        cClassTribReg:
+          type: string
+          description: 'Classificação tributária do regime específico (Reforma Tributária).'
+        pAliqEfetRegIBSUF:
+          type: number
+          description: 'Alíquota efetiva do IBS estadual na tributação regular, em percentual.'
+        vTribRegIBSUF:
+          type: number
+          description: 'Valor do IBS estadual no regime regular.'
+        pAliqEfetRegIBSMun:
+          type: number
+          description: 'Alíquota efetiva do IBS municipal na tributação regular, em percentual.'
+        vTribRegIBSMun:
+          type: number
+          description: 'Valor do IBS municipal no regime regular.'
+        pAliqEfetRegCBS:
+          type: number
+          description: 'Alíquota efetiva da CBS na tributação regular, em percentual.'
+        vTribRegCBS:
+          type: number
+          description: 'Valor da CBS no regime regular.'
+    NfeGpBioDiferencaCBS:
+      type: object
+      description: 'A diferença da CBS pelo percentual de biocombustível.'
+      properties:
+        qBCBioComb:
+          type: number
+          description: 'Quantidade de biocombustível que forma a base de cálculo.'
+        vCBSDiferenca:
+          type: number
+          description: 'Valor da diferença da CBS sobre o biocombustível.'
+    NfeGpBioDiferencaIBS:
+      type: object
+      description: 'A diferença do IBS pelo percentual de biocombustível.'
+      properties:
+        qBCBioComb:
+          type: number
+          description: 'Quantidade de biocombustível que forma a base de cálculo.'
+        vIBSDiferenca:
+          type: number
+          description: 'Valor da diferença do IBS sobre o biocombustível.'
+    NfeIBSCBS:
+      type: object
+      description: 'A tributação do item pelo IBS e pela CBS.'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+        cClassTrib:
+          type: string
+          description: 'Código de classificação tributária (Reforma Tributária).'
+        indDoacao:
+          type: integer
+          description: 'Indica doação. 1 = sim.'
+        gIBSCBS:
+          allOf:
+            - $ref: "#/components/schemas/NfeGIBSCBS"
+        gIBSCBSMono:
+          allOf:
+            - $ref: "#/components/schemas/NfeGIBSCBSMono"
+        gTransfCred:
+          allOf:
+            - $ref: "#/components/schemas/NfeGTransfCred"
+        gAjusteCompet:
+          allOf:
+            - $ref: "#/components/schemas/NfeGAjusteCompet"
+        gEstornoCred:
+          allOf:
+            - $ref: "#/components/schemas/NfeGEstornoCred"
+        gCredPresOper:
+          allOf:
+            - $ref: "#/components/schemas/NfeGCredPresOper"
+        gCredPresIBSZFM:
+          allOf:
+            - $ref: "#/components/schemas/NfeGCredPresIBSZFM"
+    NfeIBSCBSTot:
+      type: object
+      description: 'Os totais do IBS e da CBS.'
+      properties:
+        vBCIBSCBS:
+          type: number
+          description: 'Base de cálculo do IBS e da CBS.'
+        gIBS:
+          allOf:
+            - $ref: "#/components/schemas/NfeGIBSTot"
+        gCBS:
+          allOf:
+            - $ref: "#/components/schemas/NfeGCBSTot"
+        gMono:
+          allOf:
+            - $ref: "#/components/schemas/NfeGMonoTot"
+        gEstornoCred:
+          allOf:
+            - $ref: "#/components/schemas/NfeGEstornoCredTot"
+    NfeICMS:
+      type: object
+      description: 'A escolha do grupo de tributação do item: exatamente um campo preenchido. O nome de cada variante é o do XSD, como; a biblioteca escreve o grupo pelo CST (ou CSOSN) e ignora os campos que não são dele, por isso cada variante só tem os campos que o XSD dá a ela.'
+      properties:
+        ICMS00:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS00"
+        ICMS02:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS02"
+        ICMS10:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS10"
+        ICMS15:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS15"
+        ICMS20:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS20"
+        ICMS30:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS30"
+        ICMS40:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS40"
+        ICMS51:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS51"
+        ICMS53:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS53"
+        ICMS60:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS60"
+        ICMS61:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS61"
+        ICMS70:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS70"
+        ICMS90:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS90"
+        ICMSPart:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSPart"
+        ICMSST:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSST"
+        ICMSSN101:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSSN101"
+        ICMSSN102:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSSN102"
+        ICMSSN201:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSSN201"
+        ICMSSN202:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSSN202"
+        ICMSSN500:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSSN500"
+        ICMSSN900:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSSN900"
+    NfeICMS00:
+      type: object
+      description: 'O grupo ICMS00 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 00 - Tributada integralmente.'
+        modBC:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS.'
+        vBC:
+          type: number
+          description: 'Valor da BC do ICMS.'
+        pICMS:
+          type: number
+          description: 'Alíquota do ICMS.'
+        vICMS:
+          type: number
+          description: 'Valor do ICMS.'
+        pFCP:
+          type: number
+          description: 'Percentual de ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCP:
+          type: number
+          description: 'Valor do ICMS relativo ao Fundo de Combate à Pobreza.'
+    NfeICMS02:
+      type: object
+      description: 'O grupo ICMS02 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 02= Tributação monofásica própria sobre combustíveis.'
+        qBCMono:
+          type: number
+          description: 'Quantidade tributada.'
+        adRemICMS:
+          type: number
+          description: 'Alíquota ad rem do imposto.'
+        vICMSMono:
+          type: number
+          description: 'Valor do ICMS própri.'
+    NfeICMS10:
+      type: object
+      description: 'O grupo ICMS10 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: '10 - Tributada e com cobrança do ICMS por substituição tributária.'
+        modBC:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS.'
+        vBC:
+          type: number
+          description: 'Valor da BC do ICMS.'
+        pICMS:
+          type: number
+          description: 'Alíquota do ICMS.'
+        vICMS:
+          type: number
+          description: 'Valor do ICMS.'
+        vBCFCP:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCP:
+          type: number
+          description: 'Percentual de ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCP:
+          type: number
+          description: 'Valor do ICMS relativo ao Fundo de Combate à Pobreza.'
+        modBCST:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS ST.'
+        pMVAST:
+          type: number
+          description: 'Percentual da Margem de Valor Adicionado ICMS ST.'
+        pRedBCST:
+          type: number
+          description: 'Percentual de redução da BC ICMS ST.'
+        vBCST:
+          type: number
+          description: 'Valor da BC do ICMS ST.'
+        pICMSST:
+          type: number
+          description: 'Alíquota do ICMS ST.'
+        vICMSST:
+          type: number
+          description: 'Valor do ICMS ST.'
+        vBCFCPST:
+          type: number
+          description: 'Valor da Base de cálculo do FCP retido por substituicao tributaria.'
+        pFCPST:
+          type: number
+          description: 'Percentual de FCP retido por substituição tributária.'
+        vFCPST:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+        vICMSSTDeson:
+          type: number
+          description: 'Valor do ICMS-ST desonerado.'
+        motDesICMSST:
+          type: integer
+          description: 'Motivo da desoneração do ICMS-ST.'
+    NfeICMS15:
+      type: object
+      description: 'O grupo ICMS15 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 15= Tributação monofásica própria e com responsabilidade….'
+        qBCMono:
+          type: number
+          description: 'Quantidade tributada.'
+        adRemICMS:
+          type: number
+          description: 'Alíquota ad rem do imposto.'
+        vICMSMono:
+          type: number
+          description: 'Valor do ICMS próprio.'
+        qBCMonoReten:
+          type: number
+          description: 'Quantidade tributada sujeita a retenção.'
+        adRemICMSReten:
+          type: number
+          description: 'Alíquota ad rem do imposto com retenção.'
+        vICMSMonoReten:
+          type: number
+          description: 'Valor do ICMS com retenção.'
+        pRedAdRem:
+          type: number
+          description: 'Percentual de redução do valor da alíquota ad rem do ICMS.'
+        motRedAdRem:
+          type: integer
+          description: 'Motivo da redução do adrem 1= Transporte coletivo de passageiros; 9=Outros.'
+    NfeICMS20:
+      type: object
+      description: 'O grupo ICMS20 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 20 - Com redução de base de cálculo.'
+        modBC:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS.'
+        pRedBC:
+          type: number
+          description: 'Percentual de redução da BC.'
+        vBC:
+          type: number
+          description: 'Valor da BC do ICMS.'
+        pICMS:
+          type: number
+          description: 'Alíquota do ICMS.'
+        vICMS:
+          type: number
+          description: 'Valor do ICMS.'
+        vBCFCP:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCP:
+          type: number
+          description: 'Percentual de ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCP:
+          type: number
+          description: 'Valor do ICMS relativo ao Fundo de Combate à Pobreza.'
+        vICMSDeson:
+          type: number
+          description: 'Valor do ICMS de desoneração.'
+        motDesICMS:
+          type: integer
+          description: 'Motivo da desoneração do ICMS:3-Uso na agropecuária;9-Outros; 10=Deficiente….'
+        indDeduzDeson:
+          type: integer
+          description: 'Indica se o valor do ICMS desonerado.'
+    NfeICMS30:
+      type: object
+      description: 'O grupo ICMS30 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 30 - Isenta ou não tributada e com cobrança do ICMS por….'
+        modBCST:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS ST.'
+        pMVAST:
+          type: number
+          description: 'Percentual da Margem de Valor Adicionado ICMS ST.'
+        pRedBCST:
+          type: number
+          description: 'Percentual de redução da BC ICMS ST.'
+        vBCST:
+          type: number
+          description: 'Valor da BC do ICMS ST.'
+        pICMSST:
+          type: number
+          description: 'Alíquota do ICMS ST.'
+        vICMSST:
+          type: number
+          description: 'Valor do ICMS ST.'
+        vBCFCPST:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCPST:
+          type: number
+          description: 'Percentual de FCP retido por substituição tributária.'
+        vFCPST:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+        vICMSDeson:
+          type: number
+          description: 'Valor do ICMS de desoneração.'
+        motDesICMS:
+          type: integer
+          description: 'Motivo da desoneração do ICMS:6-Utilitários Motocicleta AÁrea….'
+        indDeduzDeson:
+          type: integer
+          description: 'Indica se o valor do ICMS desonerado.'
+    NfeICMS40:
+      type: object
+      description: 'O grupo ICMS40 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 40 - Isenta 41 - Não tributada 50 - Suspensão 51 -….'
+        vICMSDeson:
+          type: number
+          description: 'O valor do ICMS será informado apenas nas operações com veículos beneficiados….'
+        motDesICMS:
+          type: integer
+          description: 'Este campo será preenchido quando o campo anterior estiver preenchido.'
+        indDeduzDeson:
+          type: integer
+          description: 'Indica se o valor do ICMS desonerado.'
+    NfeICMS51:
+      type: object
+      description: 'O grupo ICMS51 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 51 - Tributação com Diferimento.'
+        modBC:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS.'
+        pRedBC:
+          type: number
+          description: 'Percentual de redução da BC.'
+        cBenefRBC:
+          type: string
+          description: 'Código de Benefício Fiscal na UF aplicado ao item quando houver RBC.'
+        vBC:
+          type: number
+          description: 'Valor da BC do ICMS.'
+        pICMS:
+          type: number
+          description: 'Alíquota do imposto.'
+        vICMSOp:
+          type: number
+          description: 'Valor do ICMS da Operação.'
+        pDif:
+          type: number
+          description: 'Percentual do diferemento.'
+        vICMSDif:
+          type: number
+          description: 'Valor do ICMS da diferido.'
+        vICMS:
+          type: number
+          description: 'Valor do ICMS.'
+        vBCFCP:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCP:
+          type: number
+          description: 'Percentual de ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCP:
+          type: number
+          description: 'Valor do ICMS relativo ao Fundo de Combate à Pobreza.'
+        pFCPDif:
+          type: number
+          description: 'Percentual do diferimento do ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCPDif:
+          type: number
+          description: 'Valor do ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCPEfet:
+          type: number
+          description: 'Valor efetivo do ICMS relativo ao Fundo de Combate à Pobreza.'
+    NfeICMS53:
+      type: object
+      description: 'O grupo ICMS53 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 53= Tributação monofásica sobre combustíveis com….'
+        qBCMono:
+          type: number
+          description: 'Quantidade tributada.'
+        adRemICMS:
+          type: number
+          description: 'Alíquota ad rem do imposto.'
+        vICMSMonoOp:
+          type: number
+          description: 'Valor do ICMS da operação.'
+        pDif:
+          type: number
+          description: 'Percentual do diferemento.'
+        vICMSMonoDif:
+          type: number
+          description: 'Valor do ICMS diferido.'
+        vICMSMono:
+          type: number
+          description: 'Valor do ICMS próprio devido.'
+    NfeICMS60:
+      type: object
+      description: 'O grupo ICMS60 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 60 - ICMS cobrado anteriormente por substituição tributária.'
+        vBCSTRet:
+          type: number
+          description: 'Valor da BC do ICMS ST retido anteriormente.'
+        pST:
+          type: number
+          description: 'Aliquota suportada pelo consumidor final.'
+        vICMSSubstituto:
+          type: number
+          description: 'Valor do ICMS Próprio do Substituto cobrado em operação anterior.'
+        vICMSSTRet:
+          type: number
+          description: 'Valor do ICMS ST retido anteriormente.'
+        vBCFCPSTRet:
+          type: number
+          description: 'Valor da Base de cálculo do FCP retido anteriormente por ST.'
+        pFCPSTRet:
+          type: number
+          description: 'Percentual de FCP retido anteriormente por substituição tributária.'
+        vFCPSTRet:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+        pRedBCEfet:
+          type: number
+          description: 'Percentual de redução da base de cálculo efetiva.'
+        vBCEfet:
+          type: number
+          description: 'Valor da base de cálculo efetiva.'
+        pICMSEfet:
+          type: number
+          description: 'Alíquota do ICMS efetiva.'
+        vICMSEfet:
+          type: number
+          description: 'Valor do ICMS efetivo.'
+    NfeICMS61:
+      type: object
+      description: 'O grupo ICMS61 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 61= Tributação monofásica sobre combustíveis cobrada….'
+        qBCMonoRet:
+          type: number
+          description: 'Quantidade tributada retida anteriormente.'
+        adRemICMSRet:
+          type: number
+          description: 'Alíquota ad rem do imposto retido anteriormente.'
+        vICMSMonoRet:
+          type: number
+          description: 'Valor do ICMS retido anteriormente.'
+    NfeICMS70:
+      type: object
+      description: 'O grupo ICMS70 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 70 - Com redução de base de cálculo e cobrança do ICMS por….'
+        modBC:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS.'
+        pRedBC:
+          type: number
+          description: 'Percentual de redução da BC.'
+        vBC:
+          type: number
+          description: 'Valor da BC do ICMS.'
+        pICMS:
+          type: number
+          description: 'Alíquota do ICMS.'
+        vICMS:
+          type: number
+          description: 'Valor do ICMS.'
+        vBCFCP:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCP:
+          type: number
+          description: 'Percentual de ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCP:
+          type: number
+          description: 'Valor do ICMS relativo ao Fundo de Combate à Pobreza.'
+        modBCST:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS ST.'
+        pMVAST:
+          type: number
+          description: 'Percentual da Margem de Valor Adicionado ICMS ST.'
+        pRedBCST:
+          type: number
+          description: 'Percentual de redução da BC ICMS ST.'
+        vBCST:
+          type: number
+          description: 'Valor da BC do ICMS ST.'
+        pICMSST:
+          type: number
+          description: 'Alíquota do ICMS ST.'
+        vICMSST:
+          type: number
+          description: 'Valor do ICMS ST.'
+        vBCFCPST:
+          type: number
+          description: 'Valor da Base de cálculo do FCP retido por substituição tributária.'
+        pFCPST:
+          type: number
+          description: 'Percentual de FCP retido por substituição tributária.'
+        vFCPST:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+        vICMSDeson:
+          type: number
+          description: 'Valor do ICMS de desoneração.'
+        motDesICMS:
+          type: integer
+          description: 'Motivo da desoneração do ICMS:3-Uso na agropecuária;9-Outros;12-Fomento….'
+        indDeduzDeson:
+          type: integer
+          description: 'Indica se o valor do ICMS desonerado.'
+        vICMSSTDeson:
+          type: number
+          description: 'Valor do ICMS-ST desonerado.'
+        motDesICMSST:
+          type: integer
+          description: 'Motivo da desoneração do ICMS-ST.'
+    NfeICMS90:
+      type: object
+      description: 'O grupo ICMS90 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 90 - Outras.'
+        modBC:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS.'
+        vBC:
+          type: number
+          description: 'Valor da BC do ICMS.'
+        pRedBC:
+          type: number
+          description: 'Percentual de redução da BC.'
+        cBenefRBC:
+          type: string
+          description: 'Código de Benefício Fiscal na UF aplicado ao item quando houver RBC.'
+        pICMS:
+          type: number
+          description: 'Alíquota do ICMS.'
+        vICMSOp:
+          type: number
+          description: 'Valor do ICMS da Operação.'
+        pDif:
+          type: number
+          description: 'Percentual do diferemento.'
+        vICMSDif:
+          type: number
+          description: 'Valor do ICMS da diferido.'
+        vICMS:
+          type: number
+          description: 'Valor do ICMS.'
+        vBCFCP:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCP:
+          type: number
+          description: 'Percentual de ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCP:
+          type: number
+          description: 'Valor do ICMS relativo ao Fundo de Combate à Pobreza.'
+        pFCPDif:
+          type: number
+          description: 'Percentual do diferimento do ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCPDif:
+          type: number
+          description: 'Valor do ICMS relativo ao Fundo de Combate à Pobreza.'
+        vFCPEfet:
+          type: number
+          description: 'Valor efetivo do ICMS relativo ao Fundo de Combate à Pobreza.'
+        modBCST:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS ST.'
+        pMVAST:
+          type: number
+          description: 'Percentual da Margem de Valor Adicionado ICMS ST.'
+        pRedBCST:
+          type: number
+          description: 'Percentual de redução da BC ICMS ST.'
+        vBCST:
+          type: number
+          description: 'Valor da BC do ICMS ST.'
+        pICMSST:
+          type: number
+          description: 'Alíquota do ICMS ST.'
+        vICMSST:
+          type: number
+          description: 'Valor do ICMS ST.'
+        vBCFCPST:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCPST:
+          type: number
+          description: 'Percentual de FCP retido por substituição tributária.'
+        vFCPST:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+        vICMSDeson:
+          type: number
+          description: 'Valor do ICMS de desoneração.'
+        motDesICMS:
+          type: integer
+          description: 'Motivo da desoneração do ICMS:3-Uso na agropecuária;9-Outros;12-Fomento….'
+        indDeduzDeson:
+          type: integer
+          description: 'Indica se o valor do ICMS desonerado.'
+        vICMSSTDeson:
+          type: number
+          description: 'Valor do ICMS-ST desonerado.'
+        motDesICMSST:
+          type: integer
+          description: 'Motivo da desoneração do ICMS-ST.'
+    NfeICMSPart:
+      type: object
+      description: 'O grupo ICMSPart do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 10 - Tributada e com cobrança do ICMS por substituição….'
+        modBC:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS.'
+        vBC:
+          type: number
+          description: 'Valor da BC do ICMS.'
+        pRedBC:
+          type: number
+          description: 'Percentual de redução da BC.'
+        pICMS:
+          type: number
+          description: 'Alíquota do ICMS.'
+        vICMS:
+          type: number
+          description: 'Valor do ICMS.'
+        modBCST:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS ST.'
+        pMVAST:
+          type: number
+          description: 'Percentual da Margem de Valor Adicionado ICMS ST.'
+        pRedBCST:
+          type: number
+          description: 'Percentual de redução da BC ICMS ST.'
+        vBCST:
+          type: number
+          description: 'Valor da BC do ICMS ST.'
+        pICMSST:
+          type: number
+          description: 'Alíquota do ICMS ST.'
+        vICMSST:
+          type: number
+          description: 'Valor do ICMS ST.'
+        vBCFCPST:
+          type: number
+          description: 'Valor da Base de cálculo do FCP retido por substituicao tributaria.'
+        pFCPST:
+          type: number
+          description: 'Percentual de FCP retido por substituição tributária.'
+        vFCPST:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+        pBCOp:
+          type: number
+          description: 'Percentual para determinação do valor da Base de Cálculo da operação própria.'
+        UFST:
+          type: string
+          description: 'Sigla da UF para qual é devido o ICMS ST da operação.'
+        vICMSDeson:
+          type: number
+          description: 'Valor do ICMS de desoneração.'
+        motDesICMS:
+          type: integer
+          description: 'Motivo da desoneração do ICMS:9-Outros;10=Deficiente Condutor.'
+        indDeduzDeson:
+          type: integer
+          description: 'Indica se o valor do ICMS desonerado.'
+    NfeICMSSN101:
+      type: object
+      description: 'O grupo ICMSSN101 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CSOSN:
+          type: string
+          description: '101- Tributada pelo Simples Nacional com permissão de crédito.'
+        pCredSN:
+          type: number
+          description: 'Alíquota aplicável de cálculo do crédito.'
+        vCredICMSSN:
+          type: number
+          description: 'Valor crédito do ICMS que pode ser aproveitado nos termos do art.'
+    NfeICMSSN102:
+      type: object
+      description: 'O grupo ICMSSN102 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CSOSN:
+          type: string
+          description: '102- Tributada pelo Simples Nacional sem permissão de crédito.'
+    NfeICMSSN201:
+      type: object
+      description: 'O grupo ICMSSN201 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'Origem da mercadoria.'
+        CSOSN:
+          type: string
+          description: '201- Tributada pelo Simples Nacional com permissão de crédito e com cobrança do….'
+        modBCST:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS ST.'
+        pMVAST:
+          type: number
+          description: 'Percentual da Margem de Valor Adicionado ICMS ST.'
+        pRedBCST:
+          type: number
+          description: 'Percentual de redução da BC ICMS ST.'
+        vBCST:
+          type: number
+          description: 'Valor da BC do ICMS ST.'
+        pICMSST:
+          type: number
+          description: 'Alíquota do ICMS ST.'
+        vICMSST:
+          type: number
+          description: 'Valor do ICMS ST.'
+        vBCFCPST:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCPST:
+          type: number
+          description: 'Percentual de FCP retido por substituição tributária.'
+        vFCPST:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+        pCredSN:
+          type: number
+          description: 'Alíquota aplicável de cálculo do crédito.'
+        vCredICMSSN:
+          type: number
+          description: 'Valor crédito do ICMS que pode ser aproveitado nos termos do art.'
+    NfeICMSSN202:
+      type: object
+      description: 'O grupo ICMSSN202 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'Origem da mercadoria.'
+        CSOSN:
+          type: string
+          description: '202- Tributada pelo Simples Nacional sem permissão de crédito e com cobrança do….'
+        modBCST:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS ST.'
+        pMVAST:
+          type: number
+          description: 'Percentual da Margem de Valor Adicionado ICMS ST.'
+        pRedBCST:
+          type: number
+          description: 'Percentual de redução da BC ICMS ST.'
+        vBCST:
+          type: number
+          description: 'Valor da BC do ICMS ST.'
+        pICMSST:
+          type: number
+          description: 'Alíquota do ICMS ST.'
+        vICMSST:
+          type: number
+          description: 'Valor do ICMS ST.'
+        vBCFCPST:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCPST:
+          type: number
+          description: 'Percentual de FCP retido por substituição tributária.'
+        vFCPST:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+    NfeICMSSN500:
+      type: object
+      description: 'O grupo ICMSSN500 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CSOSN:
+          type: string
+          description: '500 – ICMS cobrado anterirmente por substituição tributária.'
+        vBCSTRet:
+          type: number
+          description: 'Valor da BC do ICMS ST retido anteriormente.'
+        pST:
+          type: number
+          description: 'Aliquota suportada pelo consumidor final.'
+        vICMSSubstituto:
+          type: number
+          description: 'Valor do ICMS próprio do substituto.'
+        vICMSSTRet:
+          type: number
+          description: 'Valor do ICMS ST retido anteriormente.'
+        vBCFCPSTRet:
+          type: number
+          description: 'Valor da Base de cálculo do FCP retido anteriormente.'
+        pFCPSTRet:
+          type: number
+          description: 'Percentual de FCP retido anteriormente por substituição tributária.'
+        vFCPSTRet:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+        pRedBCEfet:
+          type: number
+          description: 'Percentual de redução da base de cálculo efetiva.'
+        vBCEfet:
+          type: number
+          description: 'Valor da base de cálculo efetiva.'
+        pICMSEfet:
+          type: number
+          description: 'Alíquota do ICMS efetiva.'
+        vICMSEfet:
+          type: number
+          description: 'Valor do ICMS efetivo.'
+    NfeICMSSN900:
+      type: object
+      description: 'O grupo ICMSSN900 do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CSOSN:
+          type: string
+          description: 'Tributação pelo ICMS 900 - Outros(v2.0).'
+        modBC:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS.'
+        vBC:
+          type: number
+          description: 'Valor da BC do ICMS.'
+        pRedBC:
+          type: number
+          description: 'Percentual de redução da BC.'
+        pICMS:
+          type: number
+          description: 'Alíquota do ICMS.'
+        vICMS:
+          type: number
+          description: 'Valor do ICMS.'
+        modBCST:
+          type: integer
+          description: 'Modalidade de determinação da BC do ICMS ST.'
+        pMVAST:
+          type: number
+          description: 'Percentual da Margem de Valor Adicionado ICMS ST.'
+        pRedBCST:
+          type: number
+          description: 'Percentual de redução da BC ICMS ST.'
+        vBCST:
+          type: number
+          description: 'Valor da BC do ICMS ST.'
+        pICMSST:
+          type: number
+          description: 'Alíquota do ICMS ST.'
+        vICMSST:
+          type: number
+          description: 'Valor do ICMS ST.'
+        vBCFCPST:
+          type: number
+          description: 'Valor da Base de cálculo do FCP.'
+        pFCPST:
+          type: number
+          description: 'Percentual de FCP retido por substituição tributária.'
+        vFCPST:
+          type: number
+          description: 'Valor do FCP retido por substituição tributária.'
+        pCredSN:
+          type: number
+          description: 'Alíquota aplicável de cálculo do crédito.'
+        vCredICMSSN:
+          type: number
+          description: 'Valor crédito do ICMS que pode ser aproveitado nos termos do art.'
+    NfeICMSST:
+      type: object
+      description: 'O grupo ICMSST do XSD.'
+      properties:
+        orig:
+          type: integer
+          description: 'origem da mercadoria.'
+        CST:
+          type: string
+          description: 'Tributação pelo ICMS 41-Não Tributado.'
+        vBCSTRet:
+          type: number
+          description: 'Informar o valor da BC do ICMS ST retido na UF remetente.'
+        pST:
+          type: number
+          description: 'Aliquota suportada pelo consumidor final.'
+        vICMSSubstituto:
+          type: number
+          description: 'Valor do ICMS Próprio do Substituto cobrado em operação anterior.'
+        vICMSSTRet:
+          type: number
+          description: 'Informar o valor do ICMS ST retido na UF remetente.'
+        vBCFCPSTRet:
+          type: number
+          description: 'Informar o valor da Base de Cálculo do FCP retido anteriormente por ST.'
+        pFCPSTRet:
+          type: number
+          description: 'Percentual relativo ao Fundo de Combate à Pobreza.'
+        vFCPSTRet:
+          type: number
+          description: 'Valor do ICMS relativo ao Fundo de Combate à Pobreza.'
+        vBCSTDest:
+          type: number
+          description: 'Informar o valor da BC do ICMS ST da UF destino.'
+        vICMSSTDest:
+          type: number
+          description: 'Informar o valor da BC do ICMS ST da UF destino.'
+        pRedBCEfet:
+          type: number
+          description: 'Percentual de redução da base de cálculo efetiva.'
+        vBCEfet:
+          type: number
+          description: 'Valor da base de cálculo efetiva.'
+        pICMSEfet:
+          type: number
+          description: 'Alíquota do ICMS efetivo.'
+        vICMSEfet:
+          type: number
+          description: 'Valor do ICMS efetivo.'
+    NfeICMSTot:
+      type: object
+      description: 'Os totais do ICMS e da nota.'
+      properties:
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        vICMS:
+          type: number
+          description: 'Valor do ICMS.'
+        vICMSDeson:
+          type: number
+          description: 'Valor do ICMS desonerado.'
+        vFCPUFDest:
+          type: number
+          description: 'Valor do Fundo de Combate à Pobreza da UF de destino.'
+        vICMSUFDest:
+          type: number
+          description: 'Valor do ICMS da partilha para a UF de destino.'
+        vICMSUFRemet:
+          type: number
+          description: 'Valor do ICMS da partilha para a UF do remetente. 0 desde 2019.'
+        vFCP:
+          type: number
+          description: 'Valor do Fundo de Combate à Pobreza.'
+        vBCST:
+          type: number
+          description: 'Base de cálculo do ICMS ST.'
+        vST:
+          type: number
+          description: 'Valor do ICMS ST.'
+        vFCPST:
+          type: number
+          description: 'Valor do Fundo de Combate à Pobreza retido por substituição tributária.'
+        vFCPSTRet:
+          type: number
+          description: 'Valor do Fundo de Combate à Pobreza retido anteriormente por substituição tributária.'
+        qBCMono:
+          type: number
+          description: 'Quantidade tributada na monofasia.'
+        vICMSMono:
+          type: number
+          description: 'Valor do ICMS monofásico próprio.'
+        qBCMonoReten:
+          type: number
+          description: 'Quantidade tributada no tributo retido.'
+        vICMSMonoReten:
+          type: number
+          description: 'Valor do ICMS monofásico sujeito a retenção.'
+        qBCMonoRet:
+          type: number
+          description: 'Quantidade tributada no ICMS monofásico retido anteriormente.'
+        vICMSMonoRet:
+          type: number
+          description: 'Valor do ICMS monofásico retido anteriormente.'
+        vProd:
+          type: number
+          description: 'Valor total bruto dos produtos.'
+        vFrete:
+          type: number
+          description: 'Valor do frete.'
+        vSeg:
+          type: number
+          description: 'Valor do seguro.'
+        vDesc:
+          type: number
+          description: 'Valor do desconto.'
+        vII:
+          type: number
+          description: 'Valor do Imposto de Importação.'
+        vIPI:
+          type: number
+          description: 'Valor do IPI.'
+        vIPIDevol:
+          type: number
+          description: 'Valor do IPI devolvido.'
+        vPIS:
+          type: number
+          description: 'Valor do PIS.'
+        vCOFINS:
+          type: number
+          description: 'Valor da COFINS.'
+        vOutro:
+          type: number
+          description: 'Outras despesas acessórias.'
+        vNF:
+          type: number
+          description: 'Valor total da nota.'
+        vTotTrib:
+          type: number
+          description: 'Valor aproximado dos tributos, da Lei da Transparência.'
+    NfeICMSUFDest:
+      type: object
+      description: 'A partilha do ICMS da operação interestadual com consumidor final não contribuinte (DIFAL).'
+      properties:
+        vBCUFDest:
+          type: number
+          description: 'Base de cálculo do ICMS na UF de destino.'
+        vBCFCPUFDest:
+          type: number
+          description: 'Base de cálculo do Fundo de Combate à Pobreza na UF de destino.'
+        pFCPUFDest:
+          type: number
+          description: 'Percentual do Fundo de Combate à Pobreza na UF de destino.'
+        pICMSUFDest:
+          type: number
+          description: 'Alíquota interna do ICMS na UF de destino, em percentual.'
+        pICMSInter:
+          type: number
+          description: 'Alíquota interestadual do ICMS das UFs envolvidas. 4, 7 ou 12.'
+        pICMSInterPart:
+          type: number
+          description: 'Percentual do ICMS interestadual da partilha para a UF de destino. 100 desde 2019.'
+        vFCPUFDest:
+          type: number
+          description: 'Valor do Fundo de Combate à Pobreza da UF de destino.'
+        vICMSUFDest:
+          type: number
+          description: 'Valor do ICMS da partilha para a UF de destino.'
+        vICMSUFRemet:
+          type: number
+          description: 'Valor do ICMS da partilha para a UF do remetente. 0 desde 2019.'
+    NfeII:
+      type: object
+      description: 'O imposto de importação.'
+      properties:
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        vDespAdu:
+          type: number
+          description: 'Valor das despesas aduaneiras.'
+        vII:
+          type: number
+          description: 'Valor do Imposto de Importação.'
+        vIOF:
+          type: number
+          description: 'Valor do IOF.'
+    NfeIPI:
+      type: object
+      description: 'O IPI do item: IPITrib ou IPINT.'
+      properties:
+        CNPJProd:
+          type: string
+          description: 'CNPJ do produtor da mercadoria, na exportação direta ou indireta.'
+        cSelo:
+          type: string
+          description: 'Código do selo de controle do IPI.'
+        qSelo:
+          type: integer
+          description: 'Quantidade de selos de controle do IPI.'
+        cEnq:
+          type: string
+          description: 'Código de enquadramento legal do IPI. Use 999 quando não há enquadramento específico.'
+        IPITrib:
+          allOf:
+            - $ref: "#/components/schemas/NfeIPITrib"
+        IPINT:
+          allOf:
+            - $ref: "#/components/schemas/NfeIPINT"
+    NfeIPIDevol:
+      type: object
+      description: 'O valor do IPI devolvido.'
+      properties:
+        vIPIDevol:
+          type: number
+          description: 'Valor do IPI devolvido.'
+    NfeIPINT:
+      type: object
+      description: 'O IPI não tributado.'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+    NfeIPITrib:
+      type: object
+      description: 'O IPI tributado: por alíquota (vBC e pIPI) ou por unidade (qUnid e vUnid).'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        pIPI:
+          type: number
+          description: 'Alíquota do IPI, em percentual.'
+        qUnid:
+          type: number
+          description: 'Quantidade na unidade de medida do Imposto Seletivo.'
+        vUnid:
+          type: number
+          description: 'Valor por unidade, na tributação por quantidade.'
+        vIPI:
+          type: number
+          description: 'Valor do IPI.'
+    NfeIS:
+      type: object
+      description: 'O Imposto Seletivo do item.'
+      properties:
+        CSTIS:
+          type: string
+          description: 'Código de Situação Tributária do Imposto Seletivo.'
+        cClassTribIS:
+          type: string
+          description: 'Código de classificação tributária do Imposto Seletivo.'
+        vBCIS:
+          type: number
+          description: 'Base de cálculo do Imposto Seletivo.'
+        pIS:
+          type: number
+          description: 'Alíquota do Imposto Seletivo, em percentual.'
+        adRemIS:
+          type: number
+          description: 'Alíquota específica do Imposto Seletivo, em reais por unidade de medida.'
+        uTrib:
+          type: string
+          description: 'Unidade tributável.'
+        qTrib:
+          type: number
+          description: 'Quantidade na unidade tributável.'
+        vIS:
+          type: number
+          description: 'Valor do Imposto Seletivo.'
+    NfeISTot:
+      type: object
+      description: 'O total do Imposto Seletivo.'
+      properties:
+        vIS:
+          type: number
+          description: 'Valor do Imposto Seletivo.'
+    NfeIde:
+      type: object
+      description: 'A identificação da NF-e. Os campos cujo zero é valor válido e cujo padrão da biblioteca NÃO é zero são ponteiros: tpNF=0 é nota de entrada, e um inteiro comum não distinguiria "entrada" de "não informado", que a biblioteca trata como saída.'
+      properties:
+        cNF:
+          type: integer
+          description: 'código numérico da chave; omitido, a biblioteca gera.'
+        natOp:
+          type: string
+          description: 'Natureza da operação, como VENDA DE MERCADORIA.'
+        serie:
+          type: integer
+          description: 'Série do documento.'
+        nNF:
+          type: integer
+          description: 'Número da nota fiscal.'
+        dhEmi:
+          type: string
+          format: date-time
+          description: 'omitido = agora. Data e hora. COM offset (2026-08-23T14:05:00-03:00) a entrada é um instante e é convertida para o fuso do documento; SEM offset (2026-08-23T14:05:00) é lida como relógio de parede do emitente e não sofre conversão. Vazio usa o momento da chamada.'
+        dhSaiEnt:
+          type: string
+          format: date-time
+          description: 'Data e hora. COM offset (2026-08-23T14:05:00-03:00) a entrada é um instante e é convertida para o fuso do documento; SEM offset (2026-08-23T14:05:00) é lida como relógio de parede do emitente e não sofre conversão. Vazio usa o momento da chamada.'
+        dPrevEntrega:
+          type: string
+          format: date
+          description: 'Data no formato AAAA-MM-DD. Também aceita DD/MM/AAAA e RFC 3339, caso em que a hora é descartada.'
+        tpNF:
+          type: integer
+          description: '0=entrada, 1=saída; omitido = 1.'
+        idDest:
+          type: integer
+          description: '1=interna, 2=interestadual, 3=exterior.'
+        cMunFG:
+          type: string
+          description: 'omitido = município do emitente.'
+        cMunFGIBS:
+          type: string
+          description: 'Código IBGE do município de ocorrência do fato gerador do IBS e da CBS.'
+        tpImp:
+          type: integer
+          description: 'formato do DANFE; omitido = 1 (retrato).'
+        tpEmis:
+          type: integer
+          description: 'omitido = 1 (normal).'
+        finNFe:
+          type: integer
+          description: 'Finalidade da emissão. 1 = normal; 2 = complementar; 3 = ajuste; 4 = devolução; 5 = nota de crédito; 6 = nota de débito.'
+        tpNFDebito:
+          type: string
+          description: 'Tipo da nota de débito.'
+        tpNFCredito:
+          type: string
+          description: 'Tipo da nota de crédito.'
+        indFinal:
+          type: integer
+          description: '0=normal, 1=consumidor final.'
+        indPres:
+          type: integer
+          description: 'Presença do comprador. 0 = não se aplica; 1 = presencial; 2 = internet; 3 = teleatendimento; 4 = entrega a domicílio; 5 = presencial fora do estabelecimento; 9 = outros.'
+        indIntermed:
+          type: integer
+          description: '0=sem intermediador, 1=em plataforma de terceiros.'
+        cIndOp:
+          type: string
+          description: 'Código do indicador da operação.'
+        procEmi:
+          type: integer
+          description: '0=aplicativo do contribuinte.'
+        verProc:
+          type: string
+          description: 'omitido = versão deste emissor.'
+        dhCont:
+          type: string
+          format: date-time
+          description: 'Data e hora. COM offset (2026-08-23T14:05:00-03:00) a entrada é um instante e é convertida para o fuso do documento; SEM offset (2026-08-23T14:05:00) é lida como relógio de parede do emitente e não sofre conversão. Vazio usa o momento da chamada.'
+        xJust:
+          type: string
+          description: 'Justificativa da entrada em contingência.'
+        NFref:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeNFref"
+          description: 'Documentos fiscais referenciados.'
+        gCompraGov:
+          allOf:
+            - $ref: "#/components/schemas/NfeGCompraGov"
+        gPagAntecipado:
+          allOf:
+            - $ref: "#/components/schemas/NfeGPagAntecipado"
+    NfeImposto:
+      type: object
+      description: 'Os tributos do item.'
+      properties:
+        vTotTrib:
+          type: number
+          description: 'Valor aproximado dos tributos, da Lei da Transparência.'
+        ICMS:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMS"
+        IPI:
+          allOf:
+            - $ref: "#/components/schemas/NfeIPI"
+        II:
+          allOf:
+            - $ref: "#/components/schemas/NfeII"
+        PIS:
+          allOf:
+            - $ref: "#/components/schemas/NfePIS"
+        PISST:
+          allOf:
+            - $ref: "#/components/schemas/NfePISST"
+        COFINS:
+          allOf:
+            - $ref: "#/components/schemas/NfeCOFINS"
+        COFINSST:
+          allOf:
+            - $ref: "#/components/schemas/NfeCOFINSST"
+        ICMSUFDest:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSUFDest"
+        IS:
+          allOf:
+            - $ref: "#/components/schemas/NfeIS"
+        IBSCBS:
+          allOf:
+            - $ref: "#/components/schemas/NfeIBSCBS"
+    NfeImpostoDevol:
+      type: object
+      description: 'O IPI devolvido.'
+      properties:
+        pDevol:
+          type: number
+          description: 'Percentual da mercadoria devolvida.'
+        IPI:
+          allOf:
+            - $ref: "#/components/schemas/NfeIPIDevol"
+    NfeInfAdic:
+      type: object
+      description: 'As informações adicionais.'
+      properties:
+        infAdFisco:
+          type: string
+          description: 'Informações adicionais de interesse do fisco.'
+        infCpl:
+          type: string
+          description: 'Informações complementares de interesse do contribuinte.'
+        obsCont:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeObs"
+          description: 'Observações de interesse do contribuinte, como pares de campo e texto.'
+        obsFisco:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeObs"
+          description: 'Observações de interesse do fisco, como pares de campo e texto.'
+        procRef:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeProcRef"
+          description: 'Processos referenciados, judiciais ou administrativos.'
+    NfeInfIntermed:
+      type: object
+      description: 'O intermediador (marketplace) da transação.'
+      properties:
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        idCadIntTran:
+          type: string
+          description: 'Identificador do intermediador no cadastro dele, como o nome de usuário na plataforma.'
+    NfeInfNFe:
+      type: object
+      description: 'As informações da NF-e. A versão do leiaute é sempre 4.00, o modelo é sempre 55 e o cUF sai da UF do emitente: nenhum dos três é pedido.'
+      properties:
+        ide:
+          allOf:
+            - $ref: "#/components/schemas/NfeIde"
+        emit:
+          allOf:
+            - $ref: "#/components/schemas/NfeEmitente"
+        dest:
+          allOf:
+            - $ref: "#/components/schemas/NfeDestinatario"
+        retirada:
+          allOf:
+            - $ref: "#/components/schemas/NfeLocal"
+        entrega:
+          allOf:
+            - $ref: "#/components/schemas/NfeLocal"
+        autXML:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeAutXML"
+          description: 'até 10 autorizados a obter o XML.'
+        det:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeDet"
+          description: 'Itens da nota, até 990.'
+        total:
+          allOf:
+            - $ref: "#/components/schemas/NfeTotal"
+        transp:
+          allOf:
+            - $ref: "#/components/schemas/NfeTransp"
+        cobr:
+          allOf:
+            - $ref: "#/components/schemas/NfeCobr"
+        pag:
+          allOf:
+            - $ref: "#/components/schemas/NfePag"
+        infIntermed:
+          allOf:
+            - $ref: "#/components/schemas/NfeInfIntermed"
+        infAdic:
+          allOf:
+            - $ref: "#/components/schemas/NfeInfAdic"
+        exporta:
+          allOf:
+            - $ref: "#/components/schemas/NfeExporta"
+        compra:
+          allOf:
+            - $ref: "#/components/schemas/NfeCompra"
+        infRespTec:
+          allOf:
+            - $ref: "#/components/schemas/NfeInfRespTec"
+    NfeInfRespTec:
+      type: object
+      description: 'O responsável técnico pelo sistema emissor.'
+      properties:
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        xContato:
+          type: string
+          description: 'Nome da pessoa de contato.'
+        email:
+          type: string
+          description: 'Endereço de e-mail.'
+        fone:
+          type: string
+          description: 'Telefone com DDD, só dígitos.'
+    NfeLocal:
+      type: object
+      description: 'O local de retirada ou de entrega.'
+      properties:
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        CPF:
+          type: string
+          description: 'CPF, 11 dígitos. Aceita com ou sem máscara.'
+        xNome:
+          type: string
+          description: 'Razão social ou nome.'
+        xLgr:
+          type: string
+          description: 'Logradouro.'
+        nro:
+          type: string
+          description: 'Número do endereço. Use SN quando não houver.'
+        xCpl:
+          type: string
+          description: 'Complemento do endereço.'
+        xBairro:
+          type: string
+          description: 'Bairro.'
+        cMun:
+          type: string
+          description: 'Código IBGE do município, 7 dígitos.'
+        xMun:
+          type: string
+          description: 'Nome do município.'
+        UF:
+          type: string
+          description: 'Sigla da unidade federativa, duas letras.'
+        CEP:
+          type: string
+          description: 'CEP, 8 dígitos, sem hífen.'
+        cPais:
+          type: integer
+          description: 'Código do país conforme a tabela do BACEN. 1058 = Brasil.'
+        xPais:
+          type: string
+          description: 'Nome do país.'
+        fone:
+          type: string
+          description: 'Telefone com DDD, só dígitos.'
+        email:
+          type: string
+          description: 'Endereço de e-mail.'
+        IE:
+          type: string
+          description: 'Inscrição estadual. Use ISENTO quando isento.'
+    NfeMed:
+      type: object
+      description: 'O medicamento.'
+      properties:
+        cProdANVISA:
+          type: string
+          description: 'Código de registro do medicamento na ANVISA. Use ISENTO quando isento.'
+        xMotivoIsencao:
+          type: string
+          description: 'Motivo da isenção do medicamento na ANVISA.'
+        vPMC:
+          type: number
+          description: 'Preço máximo ao consumidor do medicamento.'
+    NfeNFref:
+      type: object
+      description: 'Um documento referenciado: exatamente um dos campos.'
+      properties:
+        refNFe:
+          type: string
+          description: 'chave da NF-e.'
+        refNFeSig:
+          type: string
+          description: 'chave da NF-e com código numérico sigiloso.'
+        refNF:
+          description: 'NF modelo 1/1A ou 2.'
+          allOf:
+            - $ref: "#/components/schemas/NfeRefNF"
+        refNFP:
+          description: 'NF de produtor rural.'
+          allOf:
+            - $ref: "#/components/schemas/NfeRefNFP"
+        refCTe:
+          type: string
+          description: 'chave do CT-e.'
+        refECF:
+          description: 'cupom fiscal.'
+          allOf:
+            - $ref: "#/components/schemas/NfeRefECF"
+    NfeObs:
+      type: object
+      description: 'Uma observação de uso livre: campo e texto.'
+      properties:
+        xCampo:
+          type: string
+          description: 'Identificação do campo da observação.'
+        xTexto:
+          type: string
+          description: 'Texto da observação.'
+    NfeObsItem:
+      type: object
+      description: 'As observações de uso livre do item.'
+      properties:
+        obsCont:
+          description: 'Observações de interesse do contribuinte, como pares de campo e texto.'
+          allOf:
+            - $ref: "#/components/schemas/NfeObs"
+        obsFisco:
+          description: 'Observações de interesse do fisco, como pares de campo e texto.'
+          allOf:
+            - $ref: "#/components/schemas/NfeObs"
+    NfeOrigComb:
+      type: object
+      description: 'A origem do combustível.'
+      properties:
+        indImport:
+          type: integer
+          description: '0=nacional, 1=importado.'
+        cUFOrig:
+          type: string
+          description: 'Código IBGE da UF de origem do combustível.'
+        pOrig:
+          type: number
+          description: 'Percentual do combustível originado na UF.'
+    NfePIS:
+      type: object
+      description: 'O PIS do item: exatamente um dos grupos.'
+      properties:
+        PISAliq:
+          allOf:
+            - $ref: "#/components/schemas/NfePISAliq"
+        PISQtde:
+          allOf:
+            - $ref: "#/components/schemas/NfePISQtde"
+        PISNT:
+          allOf:
+            - $ref: "#/components/schemas/NfePISNT"
+        PISOutr:
+          allOf:
+            - $ref: "#/components/schemas/NfePISOutr"
+    NfePISAliq:
+      type: object
+      description: 'O PIS por alíquota (CST 01 e 02).'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        pPIS:
+          type: number
+          description: 'Alíquota do PIS, em percentual.'
+        vPIS:
+          type: number
+          description: 'Valor do PIS.'
+    NfePISNT:
+      type: object
+      description: 'O PIS não tributado (CST 04 a 09).'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+    NfePISOutr:
+      type: object
+      description: 'O PIS das outras operações: por alíquota (vBC e pPIS) ou por quantidade (qBCProd e vAliqProd).'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        pPIS:
+          type: number
+          description: 'Alíquota do PIS, em percentual.'
+        qBCProd:
+          type: number
+          description: 'Quantidade vendida, base da tributação por unidade.'
+        vAliqProd:
+          type: number
+          description: 'Alíquota por unidade, em reais.'
+        vPIS:
+          type: number
+          description: 'Valor do PIS.'
+    NfePISQtde:
+      type: object
+      description: 'O PIS por quantidade (CST 03).'
+      properties:
+        CST:
+          type: string
+          description: 'Código de Situação Tributária.'
+        qBCProd:
+          type: number
+          description: 'Quantidade vendida, base da tributação por unidade.'
+        vAliqProd:
+          type: number
+          description: 'Alíquota por unidade, em reais.'
+        vPIS:
+          type: number
+          description: 'Valor do PIS.'
+    NfePISST:
+      type: object
+      description: 'O PIS substituição tributária.'
+      properties:
+        vBC:
+          type: number
+          description: 'Valor da base de cálculo.'
+        pPIS:
+          type: number
+          description: 'Alíquota do PIS, em percentual.'
+        qBCProd:
+          type: number
+          description: 'Quantidade vendida, base da tributação por unidade.'
+        vAliqProd:
+          type: number
+          description: 'Alíquota por unidade, em reais.'
+        vPIS:
+          type: number
+          description: 'Valor do PIS.'
+        indSomaPISST:
+          type: integer
+          description: 'Indica se o PIS ST compõe o valor total da nota. 0 = não; 1 = sim.'
+    NfePag:
+      type: object
+      description: 'As formas de pagamento e o troco.'
+      properties:
+        detPag:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeDetPag"
+          description: 'Formas de pagamento, ao menos uma.'
+        vTroco:
+          type: number
+          description: 'Valor do troco.'
+    NfeProcRef:
+      type: object
+      description: 'Um processo ou ato concessório referenciado.'
+      properties:
+        nProc:
+          type: string
+          description: 'Número do processo, judicial ou administrativo.'
+        indProc:
+          type: integer
+          description: 'Origem do processo. 0 = SEFAZ; 1 = Justiça Federal; 2 = Justiça Estadual; 9 = outros.'
+        tpAto:
+          type: string
+          description: 'Tipo do ato concessório do processo referenciado.'
+    NfeProd:
+      type: object
+      description: 'O produto ou serviço do item.'
+      properties:
+        cProd:
+          type: string
+          description: 'Código do produto no cadastro do emitente.'
+        cEAN:
+          type: string
+          description: 'GTIN; omitido = SEM GTIN.'
+        cBarra:
+          type: string
+          description: 'Código de barras do produto que não é GTIN, como o código próprio da empresa.'
+        xProd:
+          type: string
+          description: 'Descrição do produto.'
+        NCM:
+          type: string
+          description: 'Código NCM do produto, 8 dígitos.'
+        NVE:
+          type: array
+          items:
+            type: string
+          description: 'até 8.'
+        CEST:
+          type: string
+          description: 'Código Especificador da Substituição Tributária, 7 dígitos.'
+        indEscala:
+          type: string
+          description: 'S ou N.'
+        CNPJFab:
+          type: string
+          description: 'CNPJ do fabricante da mercadoria, quando diferente do emitente.'
+        cBenef:
+          type: string
+          description: 'Código de benefício fiscal na UF, quando a operação tem benefício.'
+        gCred:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeGCred"
+          description: 'até 4.'
+        tpCredPresIBSZFM:
+          type: string
+          description: 'Tipo do crédito presumido do IBS na Zona Franca de Manaus.'
+        EXTIPI:
+          type: string
+          description: 'Código de exceção da TIPI, quando houver.'
+        CFOP:
+          type: string
+          description: 'Código Fiscal de Operações e Prestações, 4 dígitos.'
+        uCom:
+          type: string
+          description: 'Unidade comercial, como UN, KG ou CX.'
+        qCom:
+          type: number
+          description: 'Quantidade na unidade comercial.'
+        vUnCom:
+          type: number
+          description: 'Valor unitário na unidade comercial.'
+        vProd:
+          type: number
+          description: 'Valor total bruto dos produtos.'
+        cEANTrib:
+          type: string
+          description: 'GTIN da unidade tributável. Use SEM GTIN quando o produto não tem.'
+        cBarraTrib:
+          type: string
+          description: 'Código de barras da unidade tributável que não é GTIN.'
+        uTrib:
+          type: string
+          description: 'omitido = uCom.'
+        qTrib:
+          type: number
+          description: 'omitido = qCom.'
+        vUnTrib:
+          type: number
+          description: 'omitido = vUnCom.'
+        vFrete:
+          type: number
+          description: 'Valor do frete.'
+        vSeg:
+          type: number
+          description: 'Valor do seguro.'
+        vDesc:
+          type: number
+          description: 'Valor do desconto.'
+        vOutro:
+          type: number
+          description: 'Outras despesas acessórias.'
+        indTot:
+          type: integer
+          description: '1 = compõe o total da nota; omitido = 1.'
+        indBemMovelUsado:
+          type: integer
+          description: 'Indica bem móvel usado. 1 = sim.'
+        DI:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeDI"
+          description: 'Declarações de importação do item.'
+        detExport:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeDetExport"
+          description: 'Exportação indireta ou drawback do item.'
+        xPed:
+          type: string
+          description: 'Número do pedido do tomador.'
+        nItemPed:
+          type: string
+          description: 'Número do item no pedido de compra.'
+        nFCI:
+          type: string
+          description: 'Número de controle da Ficha de Conteúdo de Importação.'
+        rastro:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeRastro"
+          description: 'Lotes do produto, para rastreabilidade.'
+        veicProd:
+          allOf:
+            - $ref: "#/components/schemas/NfeVeicProd"
+        med:
+          allOf:
+            - $ref: "#/components/schemas/NfeMed"
+        arma:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeArma"
+          description: 'Armamentos do item, um por arma.'
+        comb:
+          allOf:
+            - $ref: "#/components/schemas/NfeComb"
+        nRECOPI:
+          type: string
+          description: 'Número do RECOPI, na operação com papel imune.'
+    NfeRastro:
+      type: object
+      description: 'O lote de produto rastreável.'
+      properties:
+        nLote:
+          type: string
+          description: 'Número do lote do produto.'
+        qLote:
+          type: number
+          description: 'Quantidade de produto no lote.'
+        dFab:
+          type: string
+          format: date
+          description: 'Data no formato AAAA-MM-DD. Também aceita DD/MM/AAAA e RFC 3339, caso em que a hora é descartada.'
+        dVal:
+          type: string
+          format: date
+          description: 'Data no formato AAAA-MM-DD. Também aceita DD/MM/AAAA e RFC 3339, caso em que a hora é descartada.'
+        cAgreg:
+          type: string
+          description: 'Código de agregação do item, quando o produto é vendido em embalagem agregada.'
+    NfeRefECF:
+      type: object
+      description: 'O cupom fiscal vinculado.'
+      properties:
+        mod:
+          type: string
+          description: '2B, 2C ou 2D.'
+        nECF:
+          type: string
+          description: 'Número de ordem sequencial do equipamento emissor de cupom fiscal.'
+        nCOO:
+          type: string
+          description: 'Número do contador de ordem de operação do cupom fiscal.'
+    NfeRefNF:
+      type: object
+      description: 'A nota modelo 1/1A ou 2 referenciada.'
+      properties:
+        cUF:
+          type: integer
+          description: 'Código IBGE da UF.'
+        AAMM:
+          type: string
+          description: 'Ano e mês de emissão do documento referenciado, no formato AAMM.'
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        mod:
+          type: string
+          description: '01 ou 02.'
+        serie:
+          type: integer
+          description: 'Série do documento.'
+        nNF:
+          type: integer
+          description: 'Número da nota fiscal.'
+    NfeRefNFP:
+      type: object
+      description: 'A nota de produtor rural referenciada.'
+      properties:
+        cUF:
+          type: integer
+          description: 'Código IBGE da UF.'
+        AAMM:
+          type: string
+          description: 'Ano e mês de emissão do documento referenciado, no formato AAMM.'
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        CPF:
+          type: string
+          description: 'CPF, 11 dígitos. Aceita com ou sem máscara.'
+        IE:
+          type: string
+          description: 'Inscrição estadual. Use ISENTO quando isento.'
+        mod:
+          type: string
+          description: '04 ou 01.'
+        serie:
+          type: integer
+          description: 'Série do documento.'
+        nNF:
+          type: integer
+          description: 'Número da nota fiscal.'
+    NfeRetTransp:
+      type: object
+      description: 'A retenção do ICMS do transporte.'
+      properties:
+        vServ:
+          type: number
+          description: 'Valor do serviço.'
+        vBCRet:
+          type: number
+          description: 'Base de cálculo da retenção.'
+        pICMSRet:
+          type: number
+          description: 'Alíquota do ICMS retido, em percentual.'
+        vICMSRet:
+          type: number
+          description: 'Valor do ICMS retido.'
+        CFOP:
+          type: string
+          description: 'Código Fiscal de Operações e Prestações, 4 dígitos.'
+        cMunFG:
+          type: string
+          description: 'Código IBGE do município de ocorrência do fato gerador do ICMS.'
+    NfeRetTrib:
+      type: object
+      description: 'Os tributos retidos.'
+      properties:
+        vRetPIS:
+          type: number
+          description: 'Valor retido de PIS.'
+        vRetCOFINS:
+          type: number
+          description: 'Valor retido de COFINS.'
+        vRetCSLL:
+          type: number
+          description: 'Valor retido de CSLL.'
+        vBCIRRF:
+          type: number
+          description: 'Base de cálculo do IRRF retido.'
+        vIRRF:
+          type: number
+          description: 'Valor do IRRF retido.'
+        vBCRetPrev:
+          type: number
+          description: 'Base de cálculo da retenção da previdência social.'
+        vRetPrev:
+          type: number
+          description: 'Valor retido de previdência social.'
+    NfeTotal:
+      type: object
+      description: 'Os totais da nota. A biblioteca não recalcula: os valores informados vão ao XML como estão.'
+      properties:
+        ICMSTot:
+          allOf:
+            - $ref: "#/components/schemas/NfeICMSTot"
+        retTrib:
+          allOf:
+            - $ref: "#/components/schemas/NfeRetTrib"
+        ISTot:
+          allOf:
+            - $ref: "#/components/schemas/NfeISTot"
+        IBSCBSTot:
+          allOf:
+            - $ref: "#/components/schemas/NfeIBSCBSTot"
+        vNFTot:
+          type: number
+          description: 'total com IBS, CBS e IS.'
+    NfeTransp:
+      type: object
+      description: 'O transporte.'
+      properties:
+        modFrete:
+          type: integer
+          description: '0=remetente (CIF), 1=destinatário (FOB), 2=terceiros, 3=próprio remetente, 4=próprio destinatário, 9=sem frete.'
+        transporta:
+          allOf:
+            - $ref: "#/components/schemas/NfeTransporta"
+        retTransp:
+          allOf:
+            - $ref: "#/components/schemas/NfeRetTransp"
+        veicTransp:
+          allOf:
+            - $ref: "#/components/schemas/NfeVeiculo"
+        reboque:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeVeiculo"
+          description: 'Reboques do veículo de transporte.'
+        vagao:
+          type: string
+          description: 'Identificação do vagão, quando o transporte é ferroviário.'
+        balsa:
+          type: string
+          description: 'Identificação da balsa, quando o transporte é por balsa.'
+        vol:
+          type: array
+          items:
+            $ref: "#/components/schemas/NfeVol"
+          description: 'Volumes transportados.'
+    NfeTransporta:
+      type: object
+      description: 'O transportador: um CNPJ ou um CPF.'
+      properties:
+        CNPJ:
+          type: string
+          description: 'CNPJ, 14 dígitos. Aceita com ou sem máscara.'
+        CPF:
+          type: string
+          description: 'CPF, 11 dígitos. Aceita com ou sem máscara.'
+        xNome:
+          type: string
+          description: 'Razão social ou nome.'
+        IE:
+          type: string
+          description: 'Inscrição estadual. Use ISENTO quando isento.'
+        xEnder:
+          type: string
+          description: 'Endereço completo.'
+        xMun:
+          type: string
+          description: 'Nome do município.'
+        UF:
+          type: string
+          description: 'Sigla da unidade federativa, duas letras.'
+    NfeVeicProd:
+      type: object
+      description: 'O veículo novo.'
+      properties:
+        tpOp:
+          type: integer
+          description: 'Tipo da operação com veículo. 0 = outros; 1 = venda concessionária; 2 = faturamento direto; 3 = venda direta.'
+        chassi:
+          type: string
+          description: 'Número do chassi do veículo.'
+        cCor:
+          type: string
+          description: 'Código da cor do veículo, na tabela da montadora.'
+        xCor:
+          type: string
+          description: 'Descrição da cor do veículo.'
+        pot:
+          type: string
+          description: 'Potência do motor do veículo, em cavalos-vapor.'
+        cilin:
+          type: string
+          description: 'Cilindradas do motor do veículo.'
+        pesoL:
+          type: string
+          description: 'Peso líquido dos volumes, em quilos.'
+        pesoB:
+          type: string
+          description: 'Peso bruto dos volumes, em quilos.'
+        nSerie:
+          type: string
+          description: 'Número de série da arma.'
+        tpComb:
+          type: string
+          description: 'Tipo de combustível do veículo, na tabela do RENAVAM.'
+        nMotor:
+          type: string
+          description: 'Número do motor do veículo.'
+        CMT:
+          type: string
+          description: 'Capacidade máxima de tração do veículo, em toneladas.'
+        dist:
+          type: string
+          description: 'Distância entre os eixos do veículo, em milímetros.'
+        anoMod:
+          type: integer
+          description: 'Ano do modelo do veículo, com 4 dígitos.'
+        anoFab:
+          type: integer
+          description: 'Ano de fabricação do veículo, com 4 dígitos.'
+        tpPint:
+          type: string
+          description: 'Tipo da pintura do veículo.'
+        tpVeic:
+          type: integer
+          description: 'Tipo do veículo, na tabela do RENAVAM.'
+        espVeic:
+          type: integer
+          description: 'Espécie do veículo, na tabela do RENAVAM.'
+        VIN:
+          type: string
+          description: 'Condição do VIN do veículo. R = remarcado; N = normal.'
+        condVeic:
+          type: integer
+          description: 'Condição do veículo. 1 = acabado; 2 = inacabado; 3 = semiacabado.'
+        cMod:
+          type: string
+          description: 'Código de marca e modelo do veículo na tabela do RENAVAM.'
+        cCorDENATRAN:
+          type: string
+          description: 'Código da cor do veículo na tabela do DENATRAN.'
+        lota:
+          type: integer
+          description: 'Lotação do veículo, em quantidade de passageiros sentados.'
+        tpRest:
+          type: integer
+          description: 'Restrição do veículo. 0 = não há; 1 = alienação fiduciária; 2 = arrendamento mercantil; 3 = reserva de domínio; 4 = penhor; 9 = outras.'
+    NfeVeiculo:
+      type: object
+      description: 'O veículo de transporte ou um reboque.'
+      properties:
+        placa:
+          type: string
+          description: 'Placa do veículo, sem hífen.'
+        UF:
+          type: string
+          description: 'Sigla da unidade federativa, duas letras.'
+        RNTC:
+          type: string
+          description: 'Registro Nacional de Transportador de Carga da ANTT.'
+    NfeVol:
+      type: object
+      description: 'Um volume transportado.'
+      properties:
+        qVol:
+          type: integer
+          description: 'Quantidade de volumes transportados.'
+        esp:
+          type: string
+          description: 'Espécie dos volumes transportados.'
+        marca:
+          type: string
+          description: 'Marca dos volumes transportados.'
+        nVol:
+          type: string
+          description: 'Numeração dos volumes transportados.'
+        pesoL:
+          type: number
+          description: 'Peso líquido dos volumes, em quilos.'
+        pesoB:
+          type: number
+          description: 'Peso bruto dos volumes, em quilos.'
+        lacres:
+          type: array
+          items:
+            type: string
+          description: 'números dos lacres.'
     NfseComExt:
       type: object
       description: 'O grupo de comércio exterior.'
@@ -3157,6 +6746,9 @@ components:
                 `regras_de_negocio`,
                 `provedor_nao_suportado`, `operacao_nao_suportada`, `layout_divergente`,
                 `desfecho_indeterminado`, `lib_indisponivel`, `falha_na_lib`.
+                Na NF-e também `pedido_invalido`, `chave_invalida`,
+                `modelo_nao_suportado`, `schema_invalido`, `xml_invalido`,
+                `xml_nao_montado`, `xml_divergente`.
             mensagem:
               type: string
               description: Texto legível do erro. Para tratar por máquina, use o codigo.

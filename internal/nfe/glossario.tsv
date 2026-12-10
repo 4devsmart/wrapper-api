@@ -1,0 +1,292 @@
+# Glossário dos campos da NF-e modelo 55 (leiaute 4.00).
+#
+# Descrição padrão de um campo da NF-e quando o modelo não tem comentário
+# próprio. É consultado ANTES do glossário comum (internal/fiscal/glossario.tsv):
+# o mesmo nome pode ter sentido diferente na NFS-e, e uma entrada no comum
+# mudaria a descrição dela em silêncio.
+#
+# Formato: nomeJSON <TAB> descrição
+AAMM	Ano e mês de emissão do documento referenciado, no formato AAMM.
+adi	Adições da declaração de importação.
+adRemCBS	Alíquota ad rem da CBS na monofasia, em reais por unidade de medida.
+adRemCBSReten	Alíquota ad rem da CBS retida, em reais por unidade de medida.
+adRemIBS	Alíquota ad rem do IBS na monofasia, em reais por unidade de medida.
+adRemIBSReten	Alíquota ad rem do IBS retido, em reais por unidade de medida.
+adRemIS	Alíquota específica do Imposto Seletivo, em reais por unidade de medida.
+anoFab	Ano de fabricação do veículo, com 4 dígitos.
+anoMod	Ano do modelo do veículo, com 4 dígitos.
+arma	Armamentos do item, um por arma.
+balsa	Identificação da balsa, quando o transporte é por balsa.
+cAgreg	Código de agregação do item, quando o produto é vendido em embalagem agregada.
+cAut	Número de autorização da operação com cartão.
+cBarra	Código de barras do produto que não é GTIN, como o código próprio da empresa.
+cBarraTrib	Código de barras da unidade tributável que não é GTIN.
+cBenef	Código de benefício fiscal na UF, quando a operação tem benefício.
+cClassTribIS	Código de classificação tributária do Imposto Seletivo.
+cCor	Código da cor do veículo, na tabela da montadora.
+cCorDENATRAN	Código da cor do veículo na tabela do DENATRAN.
+cCredPresumido	Código do benefício de crédito presumido na UF.
+cEANTrib	GTIN da unidade tributável. Use SEM GTIN quando o produto não tem.
+cEnq	Código de enquadramento legal do IPI. Use 999 quando não há enquadramento específico.
+CEST	Código Especificador da Substituição Tributária, 7 dígitos.
+cExportador	Código do exportador estrangeiro.
+cFabricante	Código do fabricante estrangeiro.
+CFOP	Código Fiscal de Operações e Prestações, 4 dígitos.
+chassi	Número do chassi do veículo.
+chaveAcesso	Chave de acesso do documento fiscal eletrônico referenciado, 44 dígitos.
+cilin	Cilindradas do motor do veículo.
+cMod	Código de marca e modelo do veículo na tabela do RENAVAM.
+CMT	Capacidade máxima de tração do veículo, em toneladas.
+cMunFG	Código IBGE do município de ocorrência do fato gerador do ICMS.
+cMunFGIBS	Código IBGE do município de ocorrência do fato gerador do IBS e da CBS.
+CNAE	Código da atividade econômica principal, quando há inscrição municipal.
+CNPJFab	CNPJ do fabricante da mercadoria, quando diferente do emitente.
+CNPJPag	CNPJ de quem recebeu o pagamento, quando diferente do emitente.
+CNPJProd	CNPJ do produtor da mercadoria, na exportação direta ou indireta.
+CNPJReceb	CNPJ do beneficiário do pagamento.
+CODIF	Código de autorização do Sistema de Controle do Fisco para combustíveis.
+condVeic	Condição do veículo. 1 = acabado; 2 = inacabado; 3 = semiacabado.
+cProd	Código do produto no cadastro do emitente.
+cProdANP	Código do produto na tabela da ANP.
+cProdANVISA	Código de registro do medicamento na ANVISA. Use ISENTO quando isento.
+cSelo	Código do selo de controle do IPI.
+CSTIS	Código de Situação Tributária do Imposto Seletivo.
+cUF	Código IBGE da UF.
+cUFOrig	Código IBGE da UF de origem do combustível.
+descANP	Descrição do produto na tabela da ANP.
+descr	Descrição completa da arma, com marca, calibre e modelo.
+det	Itens da nota, até 990.
+detExport	Exportação indireta ou drawback do item.
+detPag	Formas de pagamento, ao menos uma.
+DI	Declarações de importação do item.
+dist	Distância entre os eixos do veículo, em milímetros.
+dup	Duplicatas da cobrança.
+esp	Espécie dos volumes transportados.
+espVeic	Espécie do veículo, na tabela do RENAVAM.
+EXTIPI	Código de exceção da TIPI, quando houver.
+finNFe	Finalidade da emissão. 1 = normal; 2 = complementar; 3 = ajuste; 4 = devolução; 5 = nota de crédito; 6 = nota de débito.
+fone	Telefone com DDD, só dígitos.
+idCadIntTran	Identificador do intermediador no cadastro dele, como o nome de usuário na plataforma.
+idEstrangeiro	Documento do destinatário estrangeiro. Pode ir vazio quando não há.
+idTermPag	Identificador do terminal de pagamento.
+indBemMovelUsado	Indica bem móvel usado. 1 = sim.
+indDoacao	Indica doação. 1 = sim.
+indPres	Presença do comprador. 0 = não se aplica; 1 = presencial; 2 = internet; 3 = teleatendimento; 4 = entrega a domicílio; 5 = presencial fora do estabelecimento; 9 = outros.
+indProc	Origem do processo. 0 = SEFAZ; 1 = Justiça Federal; 2 = Justiça Estadual; 9 = outros.
+indSomaCOFINSST	Indica se a COFINS ST compõe o valor total da nota. 0 = não; 1 = sim.
+indSomaPISST	Indica se o PIS ST compõe o valor total da nota. 0 = não; 1 = sim.
+infAdFisco	Informações adicionais de interesse do fisco.
+infAdProd	Informações adicionais do item, impressas no DANFE.
+infCpl	Informações complementares de interesse do contribuinte.
+ISUF	Inscrição do destinatário na SUFRAMA.
+ISUFEmit	Inscrição do emitente na SUFRAMA.
+lota	Lotação do veículo, em quantidade de passageiros sentados.
+marca	Marca dos volumes transportados.
+nAdicao	Número da adição na declaração de importação.
+natOp	Natureza da operação, como VENDA DE MERCADORIA.
+nBico	Número do bico da bomba de combustível.
+nBomba	Número da bomba de combustível.
+nCano	Número de série do cano da arma.
+nCOO	Número do contador de ordem de operação do cupom fiscal.
+NCM	Código NCM do produto, 8 dígitos.
+nDI	Número da declaração de importação.
+nDraw	Número do ato concessório de drawback.
+nDup	Número da duplicata, sequencial a partir de 001.
+nECF	Número de ordem sequencial do equipamento emissor de cupom fiscal.
+nFat	Número da fatura.
+nFCI	Número de controle da Ficha de Conteúdo de Importação.
+NFref	Documentos fiscais referenciados.
+nItem	Número do item no documento referenciado.
+nItemPed	Número do item no pedido de compra.
+nLote	Número do lote do produto.
+nMotor	Número do motor do veículo.
+nNF	Número da nota fiscal.
+nProc	Número do processo, judicial ou administrativo.
+nProcSuframa	Número do processo de habilitação na SUFRAMA.
+nRE	Número do registro de exportação.
+nRECOPI	Número do RECOPI, na operação com papel imune.
+nro	Número do endereço. Use SN quando não houver.
+nSeqAdic	Número sequencial do item dentro da adição.
+nSerie	Número de série da arma.
+nTanque	Número do tanque de combustível.
+nVol	Numeração dos volumes transportados.
+obsCont	Observações de interesse do contribuinte, como pares de campo e texto.
+obsFisco	Observações de interesse do fisco, como pares de campo e texto.
+origComb	Origem do combustível, por UF e percentual.
+pAliqCBS	Alíquota da CBS, em percentual.
+pAliqEfet	Alíquota efetiva, em percentual, depois das reduções.
+pAliqEfetRegCBS	Alíquota efetiva da CBS na tributação regular, em percentual.
+pAliqEfetRegIBSMun	Alíquota efetiva do IBS municipal na tributação regular, em percentual.
+pAliqEfetRegIBSUF	Alíquota efetiva do IBS estadual na tributação regular, em percentual.
+pAliqIBSMun	Alíquota do IBS municipal, em percentual.
+pAliqIBSUF	Alíquota do IBS estadual, em percentual.
+pAliqMonoCBS	Alíquota da CBS na monofasia ad valorem, em percentual.
+pAliqMonoMun	Alíquota do IBS municipal na monofasia ad valorem, em percentual.
+pAliqMonoReten	Alíquota do tributo retido na monofasia, em percentual.
+pAliqMonoUF	Alíquota do IBS estadual na monofasia ad valorem, em percentual.
+pBio	Percentual de biocombustível na mistura.
+pCOFINS	Alíquota da COFINS, em percentual.
+pCredPres	Percentual do crédito presumido.
+pCredPresumido	Percentual do crédito presumido do ICMS.
+pDevol	Percentual da mercadoria devolvida.
+pDevTrib	Percentual do tributo devolvido.
+pDif	Percentual do diferimento.
+pesoB	Peso bruto dos volumes, em quilos.
+pesoL	Peso líquido dos volumes, em quilos.
+pFCPUFDest	Percentual do Fundo de Combate à Pobreza na UF de destino.
+pGLP	Percentual de GLP derivado de petróleo no produto.
+pGNi	Percentual de gás natural importado no GLP.
+pGNn	Percentual de gás natural nacional no GLP.
+pICMSInter	Alíquota interestadual do ICMS das UFs envolvidas. 4, 7 ou 12.
+pICMSInterPart	Percentual do ICMS interestadual da partilha para a UF de destino. 100 desde 2019.
+pICMSRet	Alíquota do ICMS retido, em percentual.
+pICMSUFDest	Alíquota interna do ICMS na UF de destino, em percentual.
+pIPI	Alíquota do IPI, em percentual.
+pIS	Alíquota do Imposto Seletivo, em percentual.
+pOrig	Percentual do combustível originado na UF.
+pot	Potência do motor do veículo, em cavalos-vapor.
+pPIS	Alíquota do PIS, em percentual.
+pRedAliq	Percentual de redução da alíquota.
+procRef	Processos referenciados, judiciais ou administrativos.
+qBCBioComb	Quantidade de biocombustível que forma a base de cálculo.
+qBCMono	Quantidade tributada na monofasia.
+qBCMonoRet	Quantidade tributada no ICMS monofásico retido anteriormente.
+qBCMonoReten	Quantidade tributada no tributo retido.
+qBCProd	Quantidade vendida, base da tributação por unidade.
+qCom	Quantidade na unidade comercial.
+qExport	Quantidade exportada do item.
+qLote	Quantidade de produto no lote.
+qSelo	Quantidade de selos de controle do IPI.
+qTemp	Quantidade de combustível faturada à temperatura ambiente.
+qTrib	Quantidade na unidade tributável.
+qUnid	Quantidade na unidade de medida do Imposto Seletivo.
+qVol	Quantidade de volumes transportados.
+rastro	Lotes do produto, para rastreabilidade.
+reboque	Reboques do veículo de transporte.
+refNFe	Chave de acesso da NF-e referenciada, 44 dígitos.
+RNTC	Registro Nacional de Transportador de Carga da ANTT.
+tBand	Bandeira do cartão. 01 = Visa; 02 = Mastercard; 03 = American Express; 04 = Sorocred; 05 = Diners; 06 = Elo; 07 = Hipercard; 08 = Aura; 09 = Cabal; 99 = outros.
+tPag	Meio de pagamento, na tabela da SEFAZ. 01 = dinheiro; 03 = cartão de crédito; 04 = cartão de débito; 15 = boleto; 17 = PIX; 90 = sem pagamento; 99 = outros.
+tpALCZFMCBS	Tipo de operação com redução da CBS na Zona Franca de Manaus ou área de livre comércio.
+tpAto	Tipo do ato concessório do processo referenciado.
+tpComb	Tipo de combustível do veículo, na tabela do RENAVAM.
+tpCredPresIBSZFM	Tipo do crédito presumido do IBS na Zona Franca de Manaus.
+tpIntermedio	Forma da importação. 1 = por conta própria; 2 = por conta e ordem; 3 = por encomenda.
+tpNFCredito	Tipo da nota de crédito.
+tpNFDebito	Tipo da nota de débito.
+tpOp	Tipo da operação com veículo. 0 = outros; 1 = venda concessionária; 2 = faturamento direto; 3 = venda direta.
+tpOperGov	Tipo de operação na compra governamental.
+tpPint	Tipo da pintura do veículo.
+tpRest	Restrição do veículo. 0 = não há; 1 = alienação fiduciária; 2 = arrendamento mercantil; 3 = reserva de domínio; 4 = penhor; 9 = outras.
+tpVeic	Tipo do veículo, na tabela do RENAVAM.
+tpViaTransp	Via de transporte internacional da importação. 1 = marítima; 2 = fluvial; 3 = lacustre; 4 = aérea; 5 = postal; 6 = ferroviária; 7 = rodoviária; 8 = conduto; 9 = meios próprios; 10 = entrada ou saída ficta; 11 = courier; 12 = em mãos; 13 = por reboque.
+uCom	Unidade comercial, como UN, KG ou CX.
+UFCons	UF de consumo do combustível.
+UFDesemb	UF do desembaraço aduaneiro.
+UFPag	UF de quem recebeu o pagamento.
+UFSaidaPais	UF de embarque ou de transposição da fronteira.
+UFTerceiro	UF do terceiro, na importação por conta e ordem ou por encomenda.
+uTrib	Unidade tributável.
+vAFRMM	Valor do Adicional ao Frete para Renovação da Marinha Mercante.
+vagao	Identificação do vagão, quando o transporte é ferroviário.
+vAliqProd	Alíquota por unidade, em reais.
+vBCCredPres	Base de cálculo do crédito presumido.
+vBCFCPUFDest	Base de cálculo do Fundo de Combate à Pobreza na UF de destino.
+vBCIBSCBS	Base de cálculo do IBS e da CBS.
+vBCIRRF	Base de cálculo do IRRF retido.
+vBCIS	Base de cálculo do Imposto Seletivo.
+vBCMono	Base de cálculo na monofasia ad valorem.
+vBCMonoReten	Base de cálculo do tributo retido na monofasia.
+vBCRet	Base de cálculo da retenção.
+vBCRetPrev	Base de cálculo da retenção da previdência social.
+vBCST	Base de cálculo do ICMS ST.
+vBCUFDest	Base de cálculo do ICMS na UF de destino.
+vCBSDiferenca	Valor da diferença da CBS sobre o biocombustível.
+vCBSEstCred	Valor do estorno de crédito da CBS.
+vCBSMono	Valor da CBS monofásica.
+vCBSMonoRet	Valor da CBS monofásica retida anteriormente.
+vCBSMonoReten	Valor da CBS retida.
+vCIDE	Valor da CIDE.
+vCOFINS	Valor da COFINS.
+vCredPres	Valor do crédito presumido.
+vCredPresCondSus	Valor do crédito presumido em condição suspensiva.
+vCredPresIBSZFM	Valor do crédito presumido do IBS na Zona Franca de Manaus.
+vCredPresumido	Valor do crédito presumido do ICMS.
+vDesc	Valor do desconto.
+vDescDI	Valor do desconto do item na declaração de importação.
+vDespAdu	Valor das despesas aduaneiras.
+vDevTrib	Valor do tributo devolvido.
+vDif	Valor do diferimento.
+vDup	Valor da duplicata.
+vEncFin	Leitura do encerrante no fim do abastecimento.
+vEncIni	Leitura do encerrante no início do abastecimento.
+vFCP	Valor do Fundo de Combate à Pobreza.
+vFCPST	Valor do Fundo de Combate à Pobreza retido por substituição tributária.
+vFCPSTRet	Valor do Fundo de Combate à Pobreza retido anteriormente por substituição tributária.
+vFCPUFDest	Valor do Fundo de Combate à Pobreza da UF de destino.
+vFrete	Valor do frete.
+vIBS	Valor do IBS.
+vIBSDiferenca	Valor da diferença do IBS sobre o biocombustível.
+vIBSEstCred	Valor do estorno de crédito do IBS.
+vIBSMono	Valor do IBS monofásico.
+vIBSMonoMun	Valor do IBS municipal monofásico.
+vIBSMonoRet	Valor do IBS monofásico retido anteriormente.
+vIBSMonoReten	Valor do IBS retido.
+vIBSMonoUF	Valor do IBS estadual monofásico.
+vICMS	Valor do ICMS.
+vICMSDeson	Valor do ICMS desonerado.
+vICMSMono	Valor do ICMS monofásico próprio.
+vICMSMonoRet	Valor do ICMS monofásico retido anteriormente.
+vICMSMonoReten	Valor do ICMS monofásico sujeito a retenção.
+vICMSRet	Valor do ICMS retido.
+vICMSUFDest	Valor do ICMS da partilha para a UF de destino.
+vICMSUFRemet	Valor do ICMS da partilha para a UF do remetente. 0 desde 2019.
+vII	Valor do Imposto de Importação.
+VIN	Condição do VIN do veículo. R = remarcado; N = normal.
+vIOF	Valor do IOF.
+vIPI	Valor do IPI.
+vIPIDevol	Valor do IPI devolvido.
+vIRRF	Valor do IRRF retido.
+vIS	Valor do Imposto Seletivo.
+vLiq	Valor líquido da fatura.
+vNF	Valor total da nota.
+vol	Volumes transportados.
+vOrig	Valor original da fatura.
+vOutro	Outras despesas acessórias.
+vPag	Valor pago nesta forma de pagamento.
+vPart	Valor da parcela, na operação de crédito.
+vPIS	Valor do PIS.
+vPMC	Preço máximo ao consumidor do medicamento.
+vProd	Valor total bruto dos produtos.
+vRetCOFINS	Valor retido de COFINS.
+vRetPIS	Valor retido de PIS.
+vRetPrev	Valor retido de previdência social.
+vSeg	Valor do seguro.
+vST	Valor do ICMS ST.
+vTotCBSMonoItem	Total da CBS monofásica do item.
+vTotIBSMonoItem	Total do IBS monofásico do item.
+vTotTrib	Valor aproximado dos tributos, da Lei da Transparência.
+vTribCBS	Valor da CBS na compra governamental.
+vTribIBSMun	Valor do IBS municipal na compra governamental.
+vTribIBSUF	Valor do IBS estadual na compra governamental.
+vTroco	Valor do troco.
+vUnCom	Valor unitário na unidade comercial.
+vUnid	Valor por unidade, na tributação por quantidade.
+xBairro	Bairro.
+xCampo	Identificação do campo da observação.
+xCont	Informação do contrato, na compra.
+xContato	Nome da pessoa de contato.
+xCor	Descrição da cor do veículo.
+xCpl	Complemento do endereço.
+xEnder	Endereço completo.
+xFant	Nome fantasia.
+xJust	Justificativa da entrada em contingência.
+xLgr	Logradouro.
+xLocDesemb	Local do desembaraço aduaneiro.
+xLocDespacho	Local do despacho da exportação.
+xLocExporta	Local de embarque ou de transposição da fronteira.
+xMotivoIsencao	Motivo da isenção do medicamento na ANVISA.
+xNEmp	Nota de empenho, na compra pública.
+xPag	Descrição do meio de pagamento, quando tPag é 99.
+xProd	Descrição do produto.
+xTexto	Texto da observação.

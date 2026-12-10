@@ -20,6 +20,7 @@ import (
 
 	"github.com/4devsmart/wrapper-api/internal/acbr"
 	"github.com/4devsmart/wrapper-api/internal/modulo"
+	"github.com/4devsmart/wrapper-api/internal/nfe"
 	"github.com/4devsmart/wrapper-api/internal/nfse"
 	"github.com/4devsmart/wrapper-api/internal/platform/config"
 	"github.com/4devsmart/wrapper-api/internal/platform/versao"
@@ -50,6 +51,7 @@ func main() {
 	// Módulos por documento; a lista vazia continua sendo estado válido.
 	modulos := []modulo.Modulo{
 		nfse.NovoModulo(svc.NFSe),
+		nfe.NovoModulo(svc.NFe),
 	}
 
 	srv := &http.Server{

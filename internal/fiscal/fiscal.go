@@ -382,7 +382,9 @@ func StatusDoDesfecho(status string) int {
 		return http.StatusOK
 	case "processando":
 		return http.StatusAccepted
-	case "rejeitado":
+	// Denegado (NF-e) também é 422, mas o corpo traz o XML: a nota existe na
+	// SEFAZ, o número foi consumido e o documento denegado se guarda.
+	case "rejeitado", "denegado":
 		return http.StatusUnprocessableEntity
 	default:
 		return http.StatusBadGateway
