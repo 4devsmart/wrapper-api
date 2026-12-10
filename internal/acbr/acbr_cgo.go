@@ -28,6 +28,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -481,7 +483,7 @@ func (l *cgoLib) withSession(t Sessao, fn func(h C.LibHandle) (Result, error)) (
 	if err != nil {
 		return Result{}, fmt.Errorf("criando diretório de sessão: %w", err)
 	}
-	defer os.RemoveAll(sessionDir)
+	defer apagarSessao(base, sessionDir)
 	cfgPath := filepath.Join(sessionDir, "acbrlibnfse.ini")
 
 	// Log de depuração do ACBr: o logger é inicializado no Inicializar lendo do
@@ -646,4 +648,20 @@ func rotuloDaSessao(cnpj string) string {
 		return "default"
 	}
 	return b.String()
+}
+
+// apagarSessao remove o diretório efêmero da sessão. Uma falha aqui deixa o
+// certificado em texto puro no disco, então não pode passar em silêncio. O log
+// leva só a base e o errno: o nome do diretório carrega o CNPJ do emitente.
+func apagarSessao(base, dir string) {
+	err := os.RemoveAll(dir)
+	if err == nil {
+		return
+	}
+	causa := err
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		causa = pe.Err
+	}
+	slog.Error("diretório da sessão não foi apagado: o certificado ficou em disco", "base", base, "err", causa)
 }
