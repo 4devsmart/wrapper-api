@@ -30,15 +30,51 @@ done
 # carrega mais o número da revisão.
 (cd "$ORIGEM" && sha256sum "${ARQUIVOS[@]}" > SHA256SUMS)
 echo "$REV" > "$ORIGEM/revisao.txt"
-echo "checksums:"; sed 's/^/  /' "$ORIGEM/SHA256SUMS"
 
-if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# Release que já existe é compartilhado com as versões publicadas antes: o
+# acbrlib-r49010 ainda serve a v1.8.0, cujo download exige as linhas das libs
+# de CT-e, MDF-e e boleto no SHA256SUMS. Por isso o SHA256SUMS é MESCLADO (as
+# linhas dos outros arquivos ficam; as nossas entram ou são trocadas) e só
+# sobe o anexo que mudou de bytes.
+enviar=("${ARQUIVOS[@]}")
+mkdir -p "$tmp/sobe"
+cp "$ORIGEM/SHA256SUMS" "$tmp/sobe/SHA256SUMS"
+if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+  gh release download "$TAG" --repo "$REPO" --pattern SHA256SUMS --pattern revisao.txt --dir "$tmp"
+  if [[ "$(tr -d '[:space:]' < "$tmp/revisao.txt")" != "$REV" ]]; then
+    echo "ERRO: o release $TAG é da r$(tr -d '[:space:]' < "$tmp/revisao.txt"), não da r$REV." >&2
+    exit 1
+  fi
+  enviar=()
+  for f in "${ARQUIVOS[@]}"; do
+    local_sha="$(awk -v f="$f" '$2 == f {print $1}' "$ORIGEM/SHA256SUMS")"
+    remoto_sha="$(awk -v f="$f" '$2 == f || $2 == "*"f {print $1}' "$tmp/SHA256SUMS")"
+    if [[ "$local_sha" != "$remoto_sha" ]]; then
+      [[ -n "$remoto_sha" ]] && echo "AVISO: $f muda de bytes no release ($remoto_sha -> $local_sha)" >&2
+      enviar+=("$f")
+    fi
+  done
+  awk -v lista=" ${ARQUIVOS[*]} " 'index(lista, " " $2 " ") == 0' "$tmp/SHA256SUMS" > "$tmp/mesclado"
+  cat "$ORIGEM/SHA256SUMS" >> "$tmp/mesclado"
+  # O mesclado só vai para o release: o SHA256SUMS do cache local continua
+  # listando só os arquivos que estão nele.
+  cp "$tmp/mesclado" "$tmp/sobe/SHA256SUMS"
+else
   gh release create "$TAG" --repo "$REPO" --prerelease --latest=false \
     --title "ACBrLib r$REV" --notes "Binários da ACBrLib r$REV com os patches de docker/acbr-patches."
 fi
+echo "checksums do release:"; sed 's/^/  /' "$tmp/sobe/SHA256SUMS"
 
+if [[ ${#enviar[@]} -eq 0 ]]; then
+  echo "nada mudou: o release $TAG já tem estes bytes."
+  exit 0
+fi
+echo "enviando: ${enviar[*]}"
 gh release upload "$TAG" --repo "$REPO" --clobber \
-  "${ARQUIVOS[@]/#/$ORIGEM/}" "$ORIGEM/SHA256SUMS" "$ORIGEM/revisao.txt"
+  "${enviar[@]/#/$ORIGEM/}" "$tmp/sobe/SHA256SUMS" "$ORIGEM/revisao.txt"
 
 echo "publicado: https://github.com/${REPO}/releases/tag/${TAG}"
 
