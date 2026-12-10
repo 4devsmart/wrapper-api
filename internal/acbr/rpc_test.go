@@ -347,6 +347,36 @@ func TestPool_CanceladoNaFilaNaoEsperaOPrazo(t *testing.T) {
 	}
 }
 
+// Com a vaga livre e o pedido já cancelado, o select da fila pode pegar a vaga.
+// Mesmo assim nada sai: a resposta é ErrUnavailable, nunca ErrIndeterminado
+// (que mandaria o integrador consultar antes de repetir algo que nem foi).
+func TestPool_CanceladoComVagaLivreNaoViraIndeterminado(t *testing.T) {
+	f := &servicoFake{}
+	p := novoPool(config.ACBr{
+		Workers:       []string{workerDeTeste(t, f, 1)},
+		WorkerSlots:   1,
+		WorkerTimeout: time.Minute,
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 200 { // o select é aleatório: repete para cobrir os dois ramos
+		_, err := p.chamar(ctx, Pedido{Servico: ServicoNFSe, Metodo: "Transmitir"})
+		if errors.Is(err, ErrIndeterminado) || !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("quero ErrUnavailable, veio: %v", err)
+		}
+	}
+	if n := f.chamadas.Load(); n != 0 {
+		t.Errorf("%d chamadas chegaram à lib; as canceladas não podiam sair", n)
+	}
+	select {
+	case d := <-p.livres: // a vaga voltou na hora, sem quarentena
+		p.livres <- d
+	case <-time.After(time.Second):
+		t.Error("a vaga não voltou: pedido cancelado pôs o worker em quarentena")
+	}
+}
+
 // Com 1 vaga e uma emissão em curso, o /readyz tem de responder que está pronto.
 func TestRemoto_SaudavelNaoDisputaAVaga(t *testing.T) {
 	f := &servicoFake{atraso: 300 * time.Millisecond}

@@ -174,6 +174,14 @@ func (p *poolWorkers) chamar(ctx context.Context, pedido Pedido) (Resposta, erro
 		return Resposta{}, fmt.Errorf("pedido cancelado na fila do worker fiscal (%w): %w", ctx.Err(), ErrUnavailable)
 	}
 
+	// O select escolhe ao acaso entre casos prontos: com a vaga livre e o
+	// pedido já cancelado, pode ter ficado com a vaga. Nada saiu ainda, então
+	// é ErrUnavailable — deixar seguir faria a falha de envio parecer
+	// "indeterminada" (502, "confira antes de repetir") sem ter transmitido.
+	if err := ctx.Err(); err != nil {
+		return Resposta{}, fmt.Errorf("pedido cancelado antes de ir ao worker fiscal (%w): %w", err, ErrUnavailable)
+	}
+	chamador := ctx
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 
@@ -191,6 +199,9 @@ func (p *poolWorkers) chamar(ctx context.Context, pedido Pedido) (Resposta, erro
 	if err != nil {
 		var falha error
 		mortoNoDial, falha = erroDeTransporte(d, pedido, err)
+		// Discagem interrompida porque o chamador desistiu não diz nada sobre
+		// a saúde do worker: não vale quarentena.
+		mortoNoDial = mortoNoDial && chamador.Err() == nil
 		return Resposta{}, falha
 	}
 	defer func() { _ = res.Body.Close() }()
