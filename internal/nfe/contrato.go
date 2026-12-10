@@ -93,10 +93,26 @@ type PedidoCancelamento struct {
 	Certificado fiscal.Certificado `json:"certificado"`
 }
 
+// PedidoCartaCorrecao corrige uma NF-e autorizada: o evento 110110 (CC-e).
+// Não corrige valor, imposto, remetente, destinatário nem data: é a regra da
+// própria CC-e, e a SEFAZ não a confere.
+type PedidoCartaCorrecao struct {
+	Chave string `json:"chave"`
+	// Correcao é o texto COMPLETO da correção, de 15 a 1000 caracteres. Cada
+	// carta substitui a anterior: repita nela o que ainda vale das outras.
+	Correcao string `json:"correcao"`
+	// Sequencia é o nSeqEvento desta carta, de 1 a 20: a primeira da nota é 1,
+	// e cada nova é a anterior mais um. O servidor não guarda a última.
+	Sequencia   int                `json:"sequencia"`
+	Ambiente    string             `json:"ambiente,omitempty"`
+	Certificado fiscal.Certificado `json:"certificado"`
+}
+
 // RespostaEvento é o desfecho de um evento da NF-e na SEFAZ.
 type RespostaEvento struct {
 	Chave string `json:"chave"`
-	// Evento é o código do tipo de evento (110111 é o cancelamento).
+	// Evento é o código do tipo de evento: 110111 é o cancelamento, 110110 a
+	// carta de correção.
 	Evento    string `json:"evento"`
 	Sequencia int    `json:"sequencia"`
 	// Status é registrado ou rejeitado. Registrado é o evento vinculado à nota:

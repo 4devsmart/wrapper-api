@@ -22,7 +22,10 @@ import (
 
 const (
 	tpEventoCancelamento = "110111"
-	versaoEvento         = "1.00"
+	tpEventoCCe          = "110110"
+	// maxSeqCCe é o teto do nSeqEvento da CC-e: até 20 cartas por nota.
+	maxSeqCCe    = 20
+	versaoEvento = "1.00"
 	// cStatLoteEventos é o lote de eventos processado: só então os itens têm
 	// desfecho. Outro cStat no lote é recusa do lote inteiro.
 	cStatLoteEventos = 128
@@ -38,6 +41,16 @@ var cStatEventoRegistrado = map[int]bool{
 
 var reProtocolo = regexp.MustCompile(`^\d{15}$`)
 
+// condUsoCCe é o xCondUso da CC-e, um dos dois valores que o XSD admite (o sem
+// acento, como a lib o tem por padrão). Precisa ir no INI: a leitura do INI
+// troca o padrão da lib pelo que achar, e sem a chave ele fica vazio.
+const condUsoCCe = "A Carta de Correcao e disciplinada pelo paragrafo 1o-A do art. 7o do Convenio S/N, " +
+	"de 15 de dezembro de 1970 e pode ser utilizada para regularizacao de erro ocorrido na emissao de " +
+	"documento fiscal, desde que o erro nao esteja relacionado com: I - as variaveis que determinam o " +
+	"valor do imposto tais como: base de calculo, aliquota, diferenca de preco, quantidade, valor da " +
+	"operacao ou da prestacao; II - a correcao de dados cadastrais que implique mudanca do remetente ou " +
+	"do destinatario; III - a data de emissao ou de saida."
+
 // Cancelar envia o evento de cancelamento de uma NF-e autorizada.
 func (o *Operador) Cancelar(ctx context.Context, p PedidoCancelamento) (RespostaEvento, error) {
 	chave := fiscal.SoDigitos(p.Chave)
@@ -48,7 +61,7 @@ func (o *Operador) Cancelar(ctx context.Context, p PedidoCancelamento) (Resposta
 		return RespostaEvento{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"protocolo é o nProt da autorização da nota: 15 dígitos")
 	}
-	just, err := justificativa(p.Justificativa)
+	just, err := textoLivre("justificativa", p.Justificativa, 255)
 	if err != nil {
 		return RespostaEvento{}, err
 	}
@@ -63,6 +76,36 @@ func (o *Operador) Cancelar(ctx context.Context, p PedidoCancelamento) (Resposta
 		tipo:     tpEventoCancelamento,
 		seq:      1,
 		detalhes: [][2]string{{"nProt", strings.TrimSpace(p.Protocolo)}, {"xJust", just}},
+	}
+	return o.enviarEvento(ctx, ev, p.Ambiente, p.Certificado)
+}
+
+// CartaCorrecao envia a CC-e de uma NF-e autorizada. Cada carta substitui a
+// anterior e precisa da sequência seguinte: quem guarda a última é o cliente.
+func (o *Operador) CartaCorrecao(ctx context.Context, p PedidoCartaCorrecao) (RespostaEvento, error) {
+	chave := fiscal.SoDigitos(p.Chave)
+	if err := conferirChave(chave); err != nil {
+		return RespostaEvento{}, err
+	}
+	if p.Sequencia < 1 || p.Sequencia > maxSeqCCe {
+		return RespostaEvento{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
+			"sequencia é o número desta carta para a nota, de 1 a 20: a primeira é 1, e cada nova substitui a anterior")
+	}
+	correcao, err := textoLivre("correcao", p.Correcao, 1000)
+	if err != nil {
+		return RespostaEvento{}, err
+	}
+	if err := validarCertificado(p.Certificado); err != nil {
+		return RespostaEvento{}, err
+	}
+	if err := fiscal.AmbienteDoPedido(&p.Ambiente, 0, ""); err != nil {
+		return RespostaEvento{}, err
+	}
+	ev := evento{
+		chave:    chave,
+		tipo:     tpEventoCCe,
+		seq:      p.Sequencia,
+		detalhes: [][2]string{{"xCorrecao", correcao}, {"xCondUso", condUsoCCe}},
 	}
 	return o.enviarEvento(ctx, ev, p.Ambiente, p.Certificado)
 }
@@ -169,21 +212,21 @@ func statusDoEvento(r RespostaEvento) int {
 	return http.StatusUnprocessableEntity
 }
 
-// justificativa normaliza o texto livre para o tipo TJust do XSD: de 15 a 255
-// caracteres de Latin-1, sem quebra de linha nem espaço nas pontas. Espaços
-// repetidos viram um. Caractere fora do Latin-1 (travessão, emoji) é recusa
-// aqui, em vez de falha de schema na lib.
-func justificativa(s string) (string, error) {
+// textoLivre normaliza o texto livre de um evento para os tipos do XSD
+// (justificativa e correção): de 15 a max caracteres de Latin-1, sem quebra de
+// linha nem espaço nas pontas. Espaços repetidos viram um. Caractere fora do
+// Latin-1 (travessão, emoji) é recusa aqui, em vez de falha de schema na lib.
+func textoLivre(campo, s string, maxRunas int) (string, error) {
 	s = strings.Join(strings.Fields(s), " ")
 	n := utf8.RuneCountInString(s)
-	if n < 15 || n > 255 {
+	if n < 15 || n > maxRunas {
 		return "", httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
-			"justificativa precisa ter de 15 a 255 caracteres (veio com "+strconv.Itoa(n)+")")
+			campo+" precisa ter de 15 a "+strconv.Itoa(maxRunas)+" caracteres (veio com "+strconv.Itoa(n)+")")
 	}
 	for _, r := range s {
 		if r > 0xFF {
 			return "", httpx.ErroComDetalhes(http.StatusBadRequest, "pedido_invalido",
-				"justificativa só aceita caracteres de Latin-1 (sem travessão, aspas curvas ou emoji)",
+				campo+" só aceita caracteres de Latin-1 (sem travessão, aspas curvas ou emoji)",
 				map[string]any{"caractere": string(r)})
 		}
 	}

@@ -119,10 +119,11 @@ transmitir: falhou ali, nada saiu.
 ## NF-e modelo 55
 
 O que existe: gerar (`/v1/nfe/xml`), transmitir, consultar pela chave ou pelo
-XML, cancelar (`/v1/nfe/eventos/cancelamento`) e o status do webservice da UF.
-O que ainda **não** existe:
+XML, cancelar (`/v1/nfe/eventos/cancelamento`), a carta de correção
+(`/v1/nfe/eventos/carta-correcao`) e o status do webservice da UF. O que ainda
+**não** existe:
 
-- **Carta de correção (CC-e) e cancelamento por substituição** (o da NFC-e).
+- **Cancelamento por substituição** (o da NFC-e).
 - **Inutilização de numeração e DANFE.** O PDF da NF-e não sai pela API.
 - **Distribuição DF-e e manifestação do destinatário.**
 - **Contingência.** Só a emissão normal (`tpEmis=1`): SVC, EPEC e FS-DA não.
@@ -143,10 +144,14 @@ SEFAZ; sem isso a resposta traz `xml_pendente: true`.
 confirma. Reenviar o mesmo cancelamento não duplica nada; a SEFAZ responde 573
 (duplicidade de evento).
 
+**A sequência da CC-e é do cliente.** Sem estado, o servidor não sabe qual foi
+a última carta da nota: mande a seguinte, e o texto completo da correção, porque
+cada carta substitui a anterior. Sequência repetida volta 573.
+
 **O que foi exercitado contra a SEFAZ:** status, transmissão, as duas consultas
-e o cancelamento, em homologação no DF: a transmissão com rejeição por IE (cStat
-209), o cancelamento com rejeição por chave inexistente (494). Uma nota
-**autorizada** ainda não passou por este serviço, nem um cancelamento
+o cancelamento e a CC-e, em homologação no DF: a transmissão com rejeição por
+IE (cStat 209), o cancelamento e a CC-e com rejeição por chave inexistente
+(494). Uma nota **autorizada** ainda não passou por este serviço, nem um evento
 registrado: o nfeProc e o procEventoNFe estão cobertos por teste, não por uma
 autorização de verdade. Transmita e cancele em homologação antes de produção.
 

@@ -161,12 +161,82 @@ func TestCancelar_Recusas(t *testing.T) {
 }
 
 func TestJustificativa_NormalizaEspacos(t *testing.T) {
-	got, err := justificativa("  Nota emitida\n\tem   duplicidade  ")
+	got, err := textoLivre("justificativa", "  Nota emitida\n\tem   duplicidade  ", 255)
 	if err != nil || got != "Nota emitida em duplicidade" {
 		t.Errorf("= %q, %v", got, err)
 	}
 	// 255 caracteres de Latin-1 com acento: o limite é em caracteres, não bytes.
-	if _, err := justificativa(strings.Repeat("ç", 255)); err != nil {
+	if _, err := textoLivre("justificativa", strings.Repeat("ç", 255), 255); err != nil {
 		t.Errorf("255 caracteres é o limite do XSD, não passa dele: %v", err)
+	}
+}
+
+func pedidoCCe() PedidoCartaCorrecao {
+	return PedidoCartaCorrecao{
+		Chave:       chaveSP,
+		Correcao:    "Endereco de entrega: Rua das Flores, 120, fundos",
+		Sequencia:   3,
+		Ambiente:    "homologacao",
+		Certificado: certTeste,
+	}
+}
+
+func TestCartaCorrecao_Registrada(t *testing.T) {
+	lib := &libFalsa{res: acbr.Result{Resposta: respostaEvento(128, itemEvento(135, procEvento))}}
+	r, err := NovoOperador(lib).CartaCorrecao(context.Background(), pedidoCCe())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Status != "registrado" || r.Evento != "110110" || r.Sequencia != 3 || r.XMLBase64 == "" {
+		t.Errorf("resposta = %+v", r)
+	}
+	for _, linha := range []string{
+		"tpEvento=110110", "nSeqEvento=3", "cOrgao=35", "CNPJ=" + cnpjTeste,
+		"xCorrecao=Endereco de entrega: Rua das Flores, 120, fundos",
+		// O texto tem de ser um dos dois que o XSD admite, letra por letra.
+		"xCondUso=" + condUsoCCe,
+	} {
+		if !strings.Contains(lib.arg, linha+"\n") {
+			t.Errorf("INI da CC-e sem %q:\n%s", linha, lib.arg)
+		}
+	}
+	if strings.Contains(lib.arg, "nProt=") || strings.Contains(lib.arg, "xJust=") {
+		t.Errorf("a CC-e não leva protocolo nem justificativa:\n%s", lib.arg)
+	}
+}
+
+func TestCartaCorrecao_Recusas(t *testing.T) {
+	com := func(f func(*PedidoCartaCorrecao)) PedidoCartaCorrecao {
+		p := pedidoCCe()
+		f(&p)
+		return p
+	}
+	casos := []struct {
+		nome   string
+		p      PedidoCartaCorrecao
+		codigo string
+	}{
+		{"sem sequência", com(func(p *PedidoCartaCorrecao) { p.Sequencia = 0 }), "campo_obrigatorio"},
+		{"21ª carta", com(func(p *PedidoCartaCorrecao) { p.Sequencia = 21 }), "campo_obrigatorio"},
+		{"correção curta", com(func(p *PedidoCartaCorrecao) { p.Correcao = "rua errada" }), "campo_obrigatorio"},
+		{"correção longa", com(func(p *PedidoCartaCorrecao) { p.Correcao = strings.Repeat("a", 1001) }), "campo_obrigatorio"},
+		{"fora do Latin-1", com(func(p *PedidoCartaCorrecao) { p.Correcao = "Endereço “correto” de entrega" }), "pedido_invalido"},
+		{"sem certificado", com(func(p *PedidoCartaCorrecao) { p.Certificado.Senha = "" }), "certificado_invalido"},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			lib := &libFalsa{}
+			_, err := NovoOperador(lib).CartaCorrecao(context.Background(), c.p)
+			if st, cod := codigoDoErro(t, err); st != 400 || cod != c.codigo {
+				t.Errorf("= %d %s, quero 400 %s", st, cod, c.codigo)
+			}
+			if lib.metodo != "" {
+				t.Error("pedido recusado chegou à lib")
+			}
+		})
+	}
+	// 1000 caracteres é o limite do XSD, não passa dele.
+	if _, err := textoLivre("correcao", strings.Repeat("a", 1000), 1000); err != nil {
+		t.Error(err)
 	}
 }

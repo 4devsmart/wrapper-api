@@ -12,7 +12,7 @@ info:
     |---|---|
     | traduzir seu JSON em XML fiscal e assinar | decidir o que preencher. CFOP, CST, alíquota e valores são seus |
     | transmitir e devolver o retorno protocolado | controlar numeração e série, ou impedir duplicidade |
-    | enviar eventos: cancelamento e substituição da NFS-e, cancelamento da NF-e | carta de correção da NF-e (ainda) |
+    | enviar eventos: cancelamento e substituição da NFS-e, cancelamento e CC-e da NF-e | inutilizar numeração ou gerar o DANFE da NF-e (ainda) |
     | gerar o DANFSE a partir do XML | guardar o certificado. Ele vai na requisição |
     | | fila, retry, agendamento ou histórico |
 
@@ -837,6 +837,45 @@ paths:
         "502": { $ref: "#/components/responses/Erro502" }
         "503": { $ref: "#/components/responses/Erro503" }
 
+  /v1/nfe/eventos/carta-correcao:
+    post:
+      tags: [nfe]
+      summary: Carta de correção (CC-e) de uma NF-e autorizada
+      description: |
+        Envia o evento 110110 à SEFAZ da UF da chave. A CC-e não corrige valor,
+        imposto, remetente, destinatário nem data (é a regra dela, no texto de
+        condições de uso que vai junto), e cada carta substitui a anterior: o
+        texto precisa ser o da correção inteira, e a `sequencia` a da carta
+        anterior mais um. Até 20 por nota.
+
+        Registrada é 200 com o procEventoNFe; rejeitada é 422 com `cstat` e
+        `motivo` (573 é sequência repetida). Falha no XSD do evento é
+        `422 schema_invalido`, sem nada enviado. `502 desfecho_indeterminado`
+        significa que a carta pode ter sido registrada: reenviar com a mesma
+        sequência devolve 573 se ela foi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoCartaCorrecaoNFe" }
+      responses:
+        "200":
+          description: Carta registrada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaEventoNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "422":
+          description: Carta rejeitada pela SEFAZ (corpo completo), ou chave de outro modelo (envelope de erro)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/RespostaEventoNFe" }
+                  - { $ref: "#/components/schemas/Erro" }
+        "502": { $ref: "#/components/responses/Erro502" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
 components:
   securitySchemes:
     bearer:
@@ -973,6 +1012,17 @@ components:
         data_retorno: { type: string, description: "Previsão de retorno, quando o serviço está paralisado." }
         observacao: { type: string, description: "Observação da SEFAZ sobre o serviço." }
 
+    PedidoCartaCorrecaoNFe:
+      type: object
+      description: "Carta de correção (CC-e, evento 110110) de uma NF-e autorizada."
+      required: [chave, correcao, sequencia, certificado]
+      properties:
+        chave: { type: string, description: "Chave de acesso, 44 dígitos." }
+        correcao: { type: string, minLength: 15, maxLength: 1000, description: "Texto COMPLETO da correção, em Latin-1. Cada carta substitui a anterior: repita o que ainda vale das outras." }
+        sequencia: { type: integer, minimum: 1, maximum: 20, description: "Número desta carta para a nota: a primeira é 1, cada nova é a anterior mais um. O servidor não guarda a última." }
+        ambiente: { $ref: "#/components/schemas/Ambiente" }
+        certificado: { $ref: "#/components/schemas/Certificado" }
+
     PedidoCancelamentoNFe:
       type: object
       description: "Cancelamento de uma NF-e autorizada (evento 110111)."
@@ -989,7 +1039,7 @@ components:
       description: "Desfecho de um evento da NF-e na SEFAZ."
       properties:
         chave: { type: string, description: "Chave de acesso da nota." }
-        evento: { type: string, description: "Código do tipo de evento; 110111 é o cancelamento." }
+        evento: { type: string, description: "Código do tipo de evento: 110111 é o cancelamento, 110110 a carta de correção." }
         sequencia: { type: integer, description: "nSeqEvento do evento enviado." }
         status: { type: string, enum: [registrado, rejeitado], description: "registrado é o evento vinculado à nota; no cancelamento, a nota está cancelada." }
         cstat: { type: integer, description: "cStat da SEFAZ: 135 e 136 registrado, 155 cancelamento fora de prazo; outro é rejeição." }
