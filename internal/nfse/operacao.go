@@ -1,6 +1,7 @@
 package nfse
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -20,19 +21,32 @@ var (
 	reTipoOperacao = regexp.MustCompile(`^[a-z-]{1,20}$`)
 )
 
-// registro é a resposta de uma operação, que vai juntando o que a linha de log
-// precisa. Viaja no ResponseWriter porque ele já chega a todo ponto que decide a
-// rota ou responde, sem mudar assinatura nenhuma.
-type registro struct {
-	http.ResponseWriter
-	status    int
+// trilha junta o que a linha de log da operação precisa: por onde a nota saiu
+// e como terminou. Viaja no contexto da requisição, que é o dado por requisição
+// por excelência, e quem decide a rota ou o desfecho a anota ali.
+type trilha struct {
 	rota      Rota
 	ambiente  string
 	desfecho  string
 	rejeicoes []string
 }
 
-func (o *registro) WriteHeader(status int) {
+type chaveTrilha struct{}
+
+// trilhaDe devolve a trilha da operação, ou nil fora de uma (nos testes que
+// chamam o handler direto, por exemplo).
+func trilhaDe(ctx context.Context) *trilha {
+	tr, _ := ctx.Value(chaveTrilha{}).(*trilha)
+	return tr
+}
+
+// statusWriter guarda o status que o handler respondeu.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (o *statusWriter) WriteHeader(status int) {
 	o.status = status
 	o.ResponseWriter.WriteHeader(status)
 }
@@ -46,8 +60,9 @@ func (o *registro) WriteHeader(status int) {
 func operacao(nome string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		inicio := time.Now()
-		o := &registro{ResponseWriter: w, status: http.StatusOK}
-		h(o, r)
+		o := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		tr := &trilha{}
+		h(o, r.WithContext(context.WithValue(r.Context(), chaveTrilha{}, tr)))
 		attrs := []any{"operacao", nome, "http", o.status, "ms", time.Since(inicio).Milliseconds()}
 		adicionar := func(chave, valor string) {
 			if valor != "" {
@@ -58,46 +73,46 @@ func operacao(nome string, h http.HandlerFunc) http.HandlerFunc {
 			adicionar("tipo", tipo)
 		}
 		// Sem sessão, a rota nem chegou a ser decidida.
-		if o.rota.Sessao != "" {
+		if tr.rota.Sessao != "" {
 			// A distribuição chega aqui com o município do pedido sem validar.
-			if len(o.rota.Municipio) == 7 {
-				adicionar("municipio", o.rota.Municipio)
+			if len(tr.rota.Municipio) == 7 {
+				adicionar("municipio", tr.rota.Municipio)
 			}
-			adicionar("sessao", o.rota.Sessao)
-			adicionar("provedor", o.rota.Provedor())
-			adicionar("layout", string(o.rota.Layout))
-			adicionar("motivo", string(o.rota.Motivo))
+			adicionar("sessao", tr.rota.Sessao)
+			adicionar("provedor", tr.rota.Provedor())
+			adicionar("layout", string(tr.rota.Layout))
+			adicionar("motivo", string(tr.rota.Motivo))
 		}
-		adicionar("ambiente", o.ambiente)
-		if o.rota.Sessao != "" {
-			adicionar("nota_tecnica", NotaTecnicaDe(o.rota.Provedor(), o.ambiente))
+		adicionar("ambiente", tr.ambiente)
+		if tr.rota.Sessao != "" {
+			adicionar("nota_tecnica", NotaTecnicaDe(tr.rota.Provedor(), tr.ambiente))
 		}
-		adicionar("desfecho", o.desfecho)
-		if len(o.rejeicoes) > 0 {
-			attrs = append(attrs, "rejeicoes", o.rejeicoes)
+		adicionar("desfecho", tr.desfecho)
+		if len(tr.rejeicoes) > 0 {
+			attrs = append(attrs, "rejeicoes", tr.rejeicoes)
 		}
 		slog.Info("nfse", attrs...)
 	}
 }
 
 // registrarRota anota a rota mais recente: a última chamada é a que valeu.
-func registrarRota(w http.ResponseWriter, rota Rota, ambiente string) {
-	if o, ok := w.(*registro); ok {
-		o.rota, o.ambiente = rota, fiscal.Primeiro(ambiente, o.ambiente)
+func registrarRota(ctx context.Context, rota Rota, ambiente string) {
+	if tr := trilhaDe(ctx); tr != nil {
+		tr.rota, tr.ambiente = rota, fiscal.Primeiro(ambiente, tr.ambiente)
 	}
 }
 
 // registrarDesfecho anota como a operação terminou. Só os códigos das mensagens
 // vão adiante, e só os que têm cara de código.
-func registrarDesfecho(w http.ResponseWriter, desfecho string, erros []Mensagem) {
-	o, ok := w.(*registro)
-	if !ok {
+func registrarDesfecho(ctx context.Context, desfecho string, erros []Mensagem) {
+	tr := trilhaDe(ctx)
+	if tr == nil {
 		return
 	}
-	o.desfecho = desfecho
+	tr.desfecho = desfecho
 	for _, e := range erros {
-		if len(o.rejeicoes) < maxRejeicoesNoLog && reCodigoRejeicao.MatchString(e.Codigo) {
-			o.rejeicoes = append(o.rejeicoes, e.Codigo)
+		if len(tr.rejeicoes) < maxRejeicoesNoLog && reCodigoRejeicao.MatchString(e.Codigo) {
+			tr.rejeicoes = append(tr.rejeicoes, e.Codigo)
 		}
 	}
 }

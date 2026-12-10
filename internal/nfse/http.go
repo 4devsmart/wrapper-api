@@ -2,6 +2,7 @@ package nfse
 
 import (
 	"cmp"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"log/slog"
@@ -79,6 +80,7 @@ type RespostaXML struct {
 }
 
 func (m *Modulo) handleXML(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var p DPSPedido
 	if err := httpx.LerJSON(r, &p); err != nil {
 		httpx.ResponderErro(w, err)
@@ -90,7 +92,7 @@ func (m *Modulo) handleXML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmun := MunicipioDoPedido(p)
-	rota, err := m.rota(w, cmun)
+	rota, err := m.rota(ctx, cmun)
 	if err != nil {
 		httpx.ResponderErro(w, err)
 		return
@@ -104,13 +106,13 @@ func (m *Modulo) handleXML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rota = rota.DaEmissao(p)
-	registrarRota(w, rota, p.Ambiente)
+	registrarRota(ctx, rota, p.Ambiente)
 	layout := rota.Layout
 
 	t := m.sessao(cnpj, rota.Sessao, p.InfDPS.Prest.Pessoa, p.Ambiente, fiscal.Certificado{}, Credenciais{})
 	xml, val, res, err := fiscal.Montar(m.svc, t, ToINIDoLayout(layout, p))
 	if err != nil {
-		m.responderErro(w, res, err)
+		m.responderErro(ctx, w, res, err)
 		return
 	}
 	if strings.TrimSpace(xml) == "" {
@@ -200,6 +202,7 @@ type RespostaTransmissao struct {
 }
 
 func (m *Modulo) handleTransmissao(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var p PedidoTransmissao
 	if err := httpx.LerJSON(r, &p); err != nil {
 		httpx.ResponderErro(w, err)
@@ -214,7 +217,7 @@ func (m *Modulo) handleTransmissao(w http.ResponseWriter, r *http.Request) {
 		httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", err.Error())
 		return
 	}
-	rota, err := m.rota(w, p.Municipio)
+	rota, err := m.rota(ctx, p.Municipio)
 	if err != nil {
 		httpx.ResponderErro(w, err)
 		return
@@ -226,15 +229,15 @@ func (m *Modulo) handleTransmissao(w http.ResponseWriter, r *http.Request) {
 	}
 	ambiente := fiscal.Primeiro(fiscal.AmbienteDoXML(xml), p.Ambiente)
 	rota = rota.DaDPSPronta(xml)
-	registrarRota(w, rota, ambiente)
+	registrarRota(ctx, rota, ambiente)
 	t := m.sessaoDoEmitente(p.Emitente, rota.Sessao, ambiente, p.Certificado, p.Credenciais)
 
 	res, err := m.svc.Transmitir(t, xml)
 	if err != nil {
-		m.responderErro(w, res, err)
+		m.responderErro(ctx, w, res, err)
 		return
 	}
-	if m.naoSuportada(w, t, rota.Sessao, res.Resposta, "emissão") {
+	if m.naoSuportada(ctx, w, t, rota.Sessao, res.Resposta, "emissão") {
 		return
 	}
 
@@ -246,7 +249,7 @@ func (m *Modulo) handleTransmissao(w http.ResponseWriter, r *http.Request) {
 		XMLBase64: fiscal.Base64(res.XML),
 		Erros:     e.Erros, Alertas: e.Alertas,
 	}
-	registrarDesfecho(w, resp.Status, e.Erros)
+	registrarDesfecho(ctx, resp.Status, e.Erros)
 	httpx.JSON(w, fiscal.StatusDoDesfecho(resp.Status), resp)
 }
 
@@ -271,6 +274,7 @@ func statusEmissao(e Emissao) string {
 // Na autorização o XML é o da NFS-e que o provedor devolveu na consulta, e não
 // o do RPS enviado: é o documento que se guarda e de onde sai o DANFSE.
 func (m *Modulo) handleLote(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	p, t, ok := m.lerConsulta(w, r)
 	if !ok {
 		return
@@ -282,10 +286,10 @@ func (m *Modulo) handleLote(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := m.svc.ConsultarLoteRps(t, p.Protocolo, p.NumeroLote)
 	if err != nil {
-		m.responderErro(w, res, err)
+		m.responderErro(ctx, w, res, err)
 		return
 	}
-	if m.naoSuportada(w, t, p.Municipio, res.Resposta, "consulta de lote") {
+	if m.naoSuportada(ctx, w, t, p.Municipio, res.Resposta, "consulta de lote") {
 		return
 	}
 	l := ParseLoteRps(res.Resposta)
@@ -300,7 +304,7 @@ func (m *Modulo) handleLote(w http.ResponseWriter, r *http.Request) {
 		resp.XMLBase64 = fiscal.Base64(res.XML)
 		resp.Chave = ChaveDoXML(res.XML)
 	}
-	registrarDesfecho(w, resp.Status, l.Erros)
+	registrarDesfecho(ctx, resp.Status, l.Erros)
 	httpx.JSON(w, fiscal.StatusDoDesfecho(resp.Status), resp)
 }
 
@@ -340,6 +344,7 @@ type RespostaEvento struct {
 }
 
 func (m *Modulo) handleEvento(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	tipo := r.PathValue("tipo")
 	if tipo != "cancelamento" && tipo != "substituicao" {
 		httpx.ErroJSON(w, http.StatusNotFound, "evento_desconhecido",
@@ -355,7 +360,7 @@ func (m *Modulo) handleEvento(w http.ResponseWriter, r *http.Request) {
 		httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", err.Error())
 		return
 	}
-	rota, err := m.rota(w, p.Municipio)
+	rota, err := m.rota(ctx, p.Municipio)
 	if err != nil {
 		httpx.ResponderErro(w, err)
 		return
@@ -365,17 +370,17 @@ func (m *Modulo) handleEvento(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rota = rota.DoEvento(tipo, p)
-	registrarRota(w, rota, p.Ambiente)
+	registrarRota(ctx, rota, p.Ambiente)
 	layout := rota.Layout
 	p.Municipio = rota.Sessao
 	t := m.sessaoDoEmitente(p.Emitente, p.Municipio, p.Ambiente,
 		p.Certificado, p.Credenciais)
 
 	if tipo == "substituicao" {
-		m.substituir(w, t, layout, p)
+		m.substituir(ctx, w, t, layout, p)
 		return
 	}
-	m.cancelar(w, t, layout, p)
+	m.cancelar(ctx, w, t, layout, p)
 }
 
 // cancelar escolhe o caminho do cancelamento pelo layout do município.
@@ -391,7 +396,7 @@ func (m *Modulo) handleEvento(w http.ResponseWriter, r *http.Request) {
 // nesse campo é o link da nota, quando o provedor manda um, e o CancelaNFSe
 // localiza a nota pelo número. Exigir a chave ali recusava o cancelamento de
 // nota GISS autorizada sem link, com o número em mãos.
-func (m *Modulo) cancelar(w http.ResponseWriter, t acbr.Sessao, layout Layout, p PedidoEvento) {
+func (m *Modulo) cancelar(ctx context.Context, w http.ResponseWriter, t acbr.Sessao, layout Layout, p PedidoEvento) {
 	if layout == LayoutPadraoNacional && strings.TrimSpace(p.Chave) == "" {
 		httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", "chave da NFS-e é obrigatória")
 		return
@@ -403,7 +408,7 @@ func (m *Modulo) cancelar(w http.ResponseWriter, t acbr.Sessao, layout Layout, p
 	}
 
 	if layout == LayoutPadraoNacional {
-		m.cancelarPorEvento(w, t, p, e)
+		m.cancelarPorEvento(ctx, w, t, p, e)
 		return
 	}
 
@@ -415,10 +420,10 @@ func (m *Modulo) cancelar(w http.ResponseWriter, t acbr.Sessao, layout Layout, p
 
 	res, err := m.svc.Cancelar(t, ToINICancelamento(p.Chave, p.Municipio, e))
 	if err != nil {
-		m.responderErro(w, res, err)
+		m.responderErro(ctx, w, res, err)
 		return
 	}
-	if m.naoSuportada(w, t, p.Municipio, res.Resposta, "cancelamento") {
+	if m.naoSuportada(ctx, w, t, p.Municipio, res.Resposta, "cancelamento") {
 		return
 	}
 	c := ParseCancelamento(res.Resposta)
@@ -431,7 +436,7 @@ func (m *Modulo) cancelar(w http.ResponseWriter, t acbr.Sessao, layout Layout, p
 		xmlDoEvento = c.XMLRetorno
 	}
 	status := StatusCancelamento(c)
-	registrarDesfecho(w, status, c.Erros)
+	registrarDesfecho(ctx, status, c.Erros)
 	httpx.JSON(w, fiscal.StatusDoEvento(status), RespostaEvento{
 		Tipo: "cancelamento", Chave: p.Chave, Status: status,
 		Protocolo: c.Protocolo, DataHora: c.DataHora,
@@ -447,7 +452,7 @@ func (m *Modulo) cancelar(w http.ResponseWriter, t acbr.Sessao, layout Layout, p
 // A validação do motivo é local de propósito: xMotivo é obrigatório e tem
 // mínimo de 15 caracteres no schema do evento, e o ADN recusa por schema sem
 // dizer qual campo faltou.
-func (m *Modulo) cancelarPorEvento(w http.ResponseWriter, t acbr.Sessao,
+func (m *Modulo) cancelarPorEvento(ctx context.Context, w http.ResponseWriter, t acbr.Sessao,
 	p PedidoEvento, e CancelamentoPedido) {
 
 	if msg := ValidarCancelamentoPN(e); msg != "" {
@@ -462,15 +467,15 @@ func (m *Modulo) cancelarPorEvento(w http.ResponseWriter, t acbr.Sessao,
 		Motivo:    strings.TrimSpace(e.Motivo),
 	}))
 	if err != nil {
-		m.responderErro(w, res, err)
+		m.responderErro(ctx, w, res, err)
 		return
 	}
-	if m.naoSuportada(w, t, p.Municipio, res.Resposta, "cancelamento") {
+	if m.naoSuportada(ctx, w, t, p.Municipio, res.Resposta, "cancelamento") {
 		return
 	}
 	ev := ParseEvento(res.Resposta)
 	status := StatusEvento(ev)
-	registrarDesfecho(w, status, ev.Erros)
+	registrarDesfecho(ctx, status, ev.Erros)
 	httpx.JSON(w, fiscal.StatusDoEvento(status), RespostaEvento{
 		Tipo: "cancelamento", Chave: p.Chave, Status: status,
 		Situacao:  ev.Situacao,
@@ -487,7 +492,7 @@ func (m *Modulo) cancelarPorEvento(w http.ResponseWriter, t acbr.Sessao,
 // de substituição: a nota nova carrega o grupo subst apontando a chave da
 // antiga, e é a emissão dela que substitui. Os demais provedores usam o
 // SubstituiNFSe, que identifica a antiga por número.
-func (m *Modulo) substituir(w http.ResponseWriter, t acbr.Sessao, layout Layout, p PedidoEvento) {
+func (m *Modulo) substituir(ctx context.Context, w http.ResponseWriter, t acbr.Sessao, layout Layout, p PedidoEvento) {
 	var e SubstituicaoPedido
 	if msg := fiscal.DecodarAninhado("evento", p.Evento, &e); msg != "" {
 		httpx.ErroJSON(w, http.StatusBadRequest, "pedido_invalido", msg)
@@ -495,7 +500,7 @@ func (m *Modulo) substituir(w http.ResponseWriter, t acbr.Sessao, layout Layout,
 	}
 
 	if layout == LayoutPadraoNacional {
-		m.substituirPorDPS(w, t, p.Municipio, e)
+		m.substituirPorDPS(ctx, w, t, p.Municipio, e)
 		return
 	}
 
@@ -514,19 +519,19 @@ func (m *Modulo) substituir(w http.ResponseWriter, t acbr.Sessao, layout Layout,
 	}
 	res, err := m.svc.SubstituirNFSe(t, ToINIDoLayout(layout, e.DPS), sub)
 	if err != nil {
-		m.responderErro(w, res, err)
+		m.responderErro(ctx, w, res, err)
 		return
 	}
-	if m.naoSuportada(w, t, p.Municipio, res.Resposta, "substituição") {
+	if m.naoSuportada(ctx, w, t, p.Municipio, res.Resposta, "substituição") {
 		return
 	}
-	m.responderSubstituicao(w, res, e)
+	m.responderSubstituicao(ctx, w, res, e)
 }
 
 // substituirPorDPS é a substituição do Padrão Nacional: emitir a DPS nova com o
 // grupo subst. A chamada é a MESMA da emissão, e a resposta também: o que
 // identifica a substituição é o grupo dentro do documento.
-func (m *Modulo) substituirPorDPS(w http.ResponseWriter, t acbr.Sessao,
+func (m *Modulo) substituirPorDPS(ctx context.Context, w http.ResponseWriter, t acbr.Sessao,
 	cmun string, e SubstituicaoPedido) {
 
 	if msg := ValidarSubstituicaoPN(e); msg != "" {
@@ -541,18 +546,18 @@ func (m *Modulo) substituirPorDPS(w http.ResponseWriter, t acbr.Sessao,
 	}
 	res, err := m.svc.Emitir(t, ToINISubstituicaoPN(e))
 	if err != nil {
-		m.responderErro(w, res, err)
+		m.responderErro(ctx, w, res, err)
 		return
 	}
-	if m.naoSuportada(w, t, cmun, res.Resposta, "substituição") {
+	if m.naoSuportada(ctx, w, t, cmun, res.Resposta, "substituição") {
 		return
 	}
-	m.responderSubstituicao(w, res, e)
+	m.responderSubstituicao(ctx, w, res, e)
 }
 
-func (m *Modulo) responderSubstituicao(w http.ResponseWriter, res acbr.Result, e SubstituicaoPedido) {
+func (m *Modulo) responderSubstituicao(ctx context.Context, w http.ResponseWriter, res acbr.Result, e SubstituicaoPedido) {
 	em := ParseEnvio(res.Resposta)
-	registrarDesfecho(w, statusEmissao(em), em.Erros)
+	registrarDesfecho(ctx, statusEmissao(em), em.Erros)
 	httpx.JSON(w, fiscal.StatusDoDesfecho(statusEmissao(em)), RespostaEvento{
 		Tipo: "substituicao", Chave: chaveDaEmissao(em, res.XML), Status: statusEmissao(em),
 		Situacao:  em.Situacao,
@@ -586,6 +591,7 @@ type PedidoConsulta struct {
 }
 
 func (m *Modulo) handleConsulta(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	p, t, ok := m.lerConsulta(w, r)
 	if !ok {
 		return
@@ -595,7 +601,7 @@ func (m *Modulo) handleConsulta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := m.svc.Consultar(t, p.Chave)
-	m.responderConsulta(w, t, p.Municipio, res, err)
+	m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 }
 
 // handleConsultaDPS é a recuperação de uma transmissão de desfecho desconhecido.
@@ -604,6 +610,7 @@ func (m *Modulo) handleConsulta(w http.ResponseWriter, r *http.Request) {
 // Aceita o id_dps como a geração devolveu (com o prefixo "DPS") ou a chave nua: o
 // webservice quer a chave sem prefixo, e essa diferença não é problema do cliente.
 func (m *Modulo) handleConsultaDPS(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	p, t, ok := m.lerConsulta(w, r)
 	if !ok {
 		return
@@ -622,16 +629,17 @@ func (m *Modulo) handleConsultaDPS(w http.ResponseWriter, r *http.Request) {
 	for _, rt := range rotas[:len(rotas)-1] {
 		tn := m.sessaoDoEmitente(p.Emitente, rt.Sessao, p.Ambiente, p.Certificado, p.Credenciais)
 		if res, err := m.svc.ConsultarDPSPorChave(tn, chave); err == nil && reChaveNaResposta.MatchString(res.Resposta) {
-			registrarRota(w, rt, p.Ambiente)
-			m.responderConsulta(w, tn, rt.Sessao, res, nil)
+			registrarRota(ctx, rt, p.Ambiente)
+			m.responderConsulta(ctx, w, tn, rt.Sessao, res, nil)
 			return
 		}
 	}
 	res, err := m.svc.ConsultarDPSPorChave(t, chave)
-	m.responderConsulta(w, t, p.Municipio, res, err)
+	m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 }
 
 func (m *Modulo) handleConsultas(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	tipo := r.PathValue("tipo")
 	p, t, ok := m.lerConsulta(w, r)
 	if !ok {
@@ -648,27 +656,27 @@ func (m *Modulo) handleConsultas(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		res, err := m.svc.ConsultarPorNumero(t, p.Numero, pagina)
-		m.responderConsulta(w, t, p.Municipio, res, err)
+		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	case "faixa":
 		if p.Numero == "" || p.NumeroFinal == "" {
 			httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", "numero e numero_final são obrigatórios")
 			return
 		}
 		res, err := m.svc.ConsultarPorFaixa(t, p.Numero, p.NumeroFinal, pagina)
-		m.responderConsulta(w, t, p.Municipio, res, err)
+		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	case "rps":
 		if p.Numero == "" {
 			httpx.ErroJSON(w, http.StatusBadRequest, "campo_obrigatorio", "numero (do RPS) é obrigatório")
 			return
 		}
 		res, err := m.svc.ConsultarPorRps(t, p.Numero, p.Serie, p.Tipo, p.CodigoVerificacao)
-		m.responderConsulta(w, t, p.Municipio, res, err)
+		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	case "situacao":
 		res, err := m.svc.ConsultarSituacao(t, p.Protocolo, p.NumeroLote)
-		m.responderConsulta(w, t, p.Municipio, res, err)
+		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	case "lote-rps":
 		res, err := m.svc.ConsultarLoteRps(t, p.Protocolo, p.NumeroLote)
-		m.responderConsulta(w, t, p.Municipio, res, err)
+		m.responderConsulta(ctx, w, t, p.Municipio, res, err)
 	default:
 		httpx.ErroJSON(w, http.StatusNotFound, "consulta_desconhecida",
 			"consulta '"+tipo+"' não existe; use numero, faixa, rps, situacao ou lote-rps")
@@ -689,6 +697,7 @@ func (m *Modulo) handleConsultas(w http.ResponseWriter, r *http.Request) {
 // pelo certificado. Erro de outra natureza não cai para o ADN, porque o NSU do
 // cliente é da fila do município.
 func (m *Modulo) handleDistribuicao(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var p PedidoConsulta
 	if !m.lerPedidoConsulta(w, r, &p) {
 		return
@@ -699,18 +708,18 @@ func (m *Modulo) handleDistribuicao(w http.ResponseWriter, r *http.Request) {
 	}
 	rota, ok := RotaDoMunicipio(p.Municipio)
 	if ok {
-		registrarRota(w, rota, p.Ambiente)
+		registrarRota(ctx, rota, p.Ambiente)
 		t := m.sessaoDoEmitente(p.Emitente, rota.Sessao, p.Ambiente, p.Certificado, p.Credenciais)
 		res, err := m.svc.ConsultarDFe(t, cnpjConsulta(p.Emitente, rota.Sessao), p.NSU)
 		if err != nil || !OperacaoNaoSuportada(res.Resposta) {
-			m.responderDistribuicao(w, t, rota.Sessao, res, err)
+			m.responderDistribuicao(ctx, w, t, rota.Sessao, res, err)
 			return
 		}
 	}
-	registrarRota(w, rota.nacional(motivoDistribuicao), p.Ambiente)
+	registrarRota(ctx, rota.nacional(motivoDistribuicao), p.Ambiente)
 	t := m.sessaoDoEmitente(p.Emitente, SessaoNacional, p.Ambiente, p.Certificado, Credenciais{})
 	res, err := m.svc.ConsultarDFe(t, cnpjConsulta(p.Emitente, SessaoNacional), p.NSU)
-	m.responderDistribuicao(w, t, SessaoNacional, res, err)
+	m.responderDistribuicao(ctx, w, t, SessaoNacional, res, err)
 }
 
 // responderDistribuicao é o responderConsulta, menos a rejeição muda do ADN.
@@ -719,7 +728,7 @@ func (m *Modulo) handleDistribuicao(w http.ResponseWriter, r *http.Request) {
 // falta o cnpjConsulta. A lib só monta [ErroN] a partir da lista, e a resposta
 // chegava com código 0, sem erro e sem documento, igual à de uma fila em dia.
 // O cliente seguia achando que não havia nada a baixar.
-func (m *Modulo) responderDistribuicao(w http.ResponseWriter, t acbr.Sessao,
+func (m *Modulo) responderDistribuicao(ctx context.Context, w http.ResponseWriter, t acbr.Sessao,
 	cmun string, res acbr.Result, err error) {
 
 	if err == nil && rejeicaoSemErro(res.Resposta) {
@@ -728,7 +737,7 @@ func (m *Modulo) responderDistribuicao(w http.ResponseWriter, t acbr.Sessao,
 			map[string]any{"resposta": res.Resposta})
 		return
 	}
-	m.responderConsulta(w, t, cmun, res, err)
+	m.responderConsulta(ctx, w, t, cmun, res, err)
 }
 
 // rejeicaoSemErro diz se o retorno do ADN, que a lib devolve cru em XmlRetorno,
@@ -778,11 +787,12 @@ func cnpjConsulta(e Emitente, cmun string) string {
 // lerConsulta lê o pedido e abre a sessão no município informado, que é quem
 // decide o provedor consultado.
 func (m *Modulo) lerConsulta(w http.ResponseWriter, r *http.Request) (PedidoConsulta, acbr.Sessao, bool) {
+	ctx := r.Context()
 	var p PedidoConsulta
 	if !m.lerPedidoConsulta(w, r, &p) {
 		return p, acbr.Sessao{}, false
 	}
-	rota, err := m.rota(w, p.Municipio)
+	rota, err := m.rota(ctx, p.Municipio)
 	if err != nil {
 		httpx.ResponderErro(w, err)
 		return p, acbr.Sessao{}, false
@@ -792,7 +802,7 @@ func (m *Modulo) lerConsulta(w http.ResponseWriter, r *http.Request) (PedidoCons
 		return p, acbr.Sessao{}, false
 	}
 	rota = rota.DaNota(p.Chave)
-	registrarRota(w, rota, p.Ambiente)
+	registrarRota(ctx, rota, p.Ambiente)
 	p.Municipio = rota.Sessao
 	t := m.sessaoDoEmitente(p.Emitente, p.Municipio, p.Ambiente,
 		p.Certificado, p.Credenciais)
@@ -813,14 +823,14 @@ func (m *Modulo) lerPedidoConsulta(w http.ResponseWriter, r *http.Request, p *Pe
 	return true
 }
 
-func (m *Modulo) responderConsulta(w http.ResponseWriter, t acbr.Sessao,
+func (m *Modulo) responderConsulta(ctx context.Context, w http.ResponseWriter, t acbr.Sessao,
 	cmun string, res acbr.Result, err error) {
 
 	if err != nil {
-		m.responderErro(w, res, err)
+		m.responderErro(ctx, w, res, err)
 		return
 	}
-	if m.naoSuportada(w, t, cmun, res.Resposta, "esta consulta") {
+	if m.naoSuportada(ctx, w, t, cmun, res.Resposta, "esta consulta") {
 		return
 	}
 	corpo := map[string]any{"codigo": res.Codigo, "resposta": res.Resposta}
@@ -851,6 +861,7 @@ type PedidoPDF struct {
 
 //nolint:funlen // REFACTOR(item 5): o caminho por XML e o por chave viram funções do serviço.
 func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var p PedidoPDF
 	if err := httpx.LerJSON(r, &p); err != nil {
 		httpx.ResponderErro(w, err)
@@ -876,13 +887,13 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 		// selecionado"). O município vem do pedido; na falta dele, do próprio
 		// XML, que já o carrega.
 		cmun = fiscal.Primeiro(fiscal.SoDigitos(p.Municipio), MunicipioDoXML(xml))
-		rota, errRota := m.rota(w, cmun)
+		rota, errRota := m.rota(ctx, cmun)
 		if errRota != nil {
 			httpx.ResponderErro(w, errRota)
 			return
 		}
 		rota = rota.DaNota(ChaveDoXML(xml))
-		registrarRota(w, rota, "")
+		registrarRota(ctx, rota, "")
 		cmun = rota.Sessao
 		// Render local: não fala com o provedor, então não pede certificado.
 		t = fiscal.Sessao("", secaoACBr, "", fiscal.Certificado{})
@@ -894,7 +905,7 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 			httpx.ErroJSON(w, http.StatusBadRequest, "certificado_invalido", errCert.Error())
 			return
 		}
-		rota, errRota := m.rota(w, p.Municipio)
+		rota, errRota := m.rota(ctx, p.Municipio)
 		if errRota != nil {
 			httpx.ResponderErro(w, errRota)
 			return
@@ -904,7 +915,7 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rota = rota.DaNota(p.Chave)
-		registrarRota(w, rota, p.Ambiente)
+		registrarRota(ctx, rota, p.Ambiente)
 		cmun = rota.Sessao
 		t = m.sessaoDoEmitente(p.Emitente, cmun, p.Ambiente,
 			p.Certificado, p.Credenciais)
@@ -915,10 +926,10 @@ func (m *Modulo) handlePDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
-		m.responderErro(w, res, err)
+		m.responderErro(ctx, w, res, err)
 		return
 	}
-	if m.naoSuportada(w, t, cmun, res.Resposta, "geração do DANFSE") {
+	if m.naoSuportada(ctx, w, t, cmun, res.Resposta, "geração do DANFSE") {
 		return
 	}
 	if len(res.PDF) == 0 {
@@ -1013,13 +1024,13 @@ func (m *Modulo) sessaoDoEmitente(e Emitente, cmun, ambiente string,
 // Os detalhes trazem o que aquele provedor DE FATO expõe, perguntado à lib
 // (ObterInformacoesProvedor). É o que transforma "não dá" em "não dá, e o que
 // dá é isto".
-func (m *Modulo) naoSuportada(w http.ResponseWriter, t acbr.Sessao,
+func (m *Modulo) naoSuportada(ctx context.Context, w http.ResponseWriter, t acbr.Sessao,
 	cmun, resposta, operacao string) bool {
 
 	if !OperacaoNaoSuportada(resposta) {
 		return false
 	}
-	registrarDesfecho(w, "operacao_nao_suportada", nil)
+	registrarDesfecho(ctx, "operacao_nao_suportada", nil)
 	det := map[string]any{"municipio": cmun, "resposta": resposta}
 	provedor := provedorDoMunicipio(cmun)
 	alvo := "este provedor"
@@ -1048,7 +1059,7 @@ func (m *Modulo) capacidades(t acbr.Sessao) (Capacidades, bool) {
 	return c, len(c.Servicos) > 0
 }
 
-func (m *Modulo) responderErro(w http.ResponseWriter, res acbr.Result, err error) {
-	registrarDesfecho(w, fiscal.CodigoDoErroDaLib(err), nil)
+func (m *Modulo) responderErro(ctx context.Context, w http.ResponseWriter, res acbr.Result, err error) {
+	registrarDesfecho(ctx, fiscal.CodigoDoErroDaLib(err), nil)
 	httpx.ResponderErro(w, fiscal.ErroDaLib("NFS-e", res, err))
 }

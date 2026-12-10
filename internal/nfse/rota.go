@@ -1,6 +1,7 @@
 package nfse
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -126,23 +127,22 @@ func (r Rota) RotasDaConsultaDPS() []Rota {
 }
 
 // rota resolve o município ou devolve o erro de resposta. Recusar aqui é melhor
-// do que mandar um XML que a prefeitura rejeitaria com mensagem obscura. O w só
-// serve ao registro da operação.
-func (m *Modulo) rota(w http.ResponseWriter, cmun string) (Rota, error) {
+// do que mandar um XML que a prefeitura rejeitaria com mensagem obscura.
+func (m *Modulo) rota(ctx context.Context, cmun string) (Rota, error) {
 	c := fiscal.SoDigitos(cmun)
 	if c == "" {
-		registrarDesfecho(w, "campo_obrigatorio", nil)
+		registrarDesfecho(ctx, "campo_obrigatorio", nil)
 		return Rota{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"município (código IBGE) é obrigatório: é ele que decide o provedor de NFS-e")
 	}
 	r, ok := RotaDoMunicipio(c)
 	if !ok {
-		registrarDesfecho(w, "provedor_nao_suportado", nil)
+		registrarDesfecho(ctx, "provedor_nao_suportado", nil)
 		return Rota{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "provedor_nao_suportado",
 			"o município "+c+" não tem provedor de NFS-e conhecido nesta versão da tabela",
 			map[string]any{"municipio": c})
 	}
-	registrarRota(w, r, "")
+	registrarRota(ctx, r, "")
 	return r, nil
 }
 
