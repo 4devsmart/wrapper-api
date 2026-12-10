@@ -14,7 +14,7 @@ import (
 	"github.com/4devsmart/wrapper-api/internal/platform/config"
 )
 
-// remoto implementa as quatro interfaces de serviço delegando a um processo
+// remoto implementa as interfaces de serviço delegando a um processo
 // fiscal-worker (ver rpc.go). Um único tipo atende todas elas, como o stub
 // indisponivel, o que muda é o campo servico, que endereça o binding do outro
 // lado.
