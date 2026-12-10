@@ -78,3 +78,36 @@ type RespostaStatus struct {
 	DataRetorno string `json:"data_retorno,omitempty"`
 	Observacao  string `json:"observacao,omitempty"`
 }
+
+// PedidoCancelamento cancela uma NF-e autorizada: o evento 110111.
+type PedidoCancelamento struct {
+	Chave string `json:"chave"`
+	// Protocolo é o nProt da AUTORIZAÇÃO da nota, os 15 dígitos que vieram em
+	// protocolo na transmissão ou na consulta.
+	Protocolo string `json:"protocolo"`
+	// Justificativa vai para a SEFAZ como está, de 15 a 255 caracteres.
+	Justificativa string `json:"justificativa"`
+	// Ambiente: a chave não o carrega, então vale o do pedido, ou o MODO do
+	// servidor quando ausente.
+	Ambiente    string             `json:"ambiente,omitempty"`
+	Certificado fiscal.Certificado `json:"certificado"`
+}
+
+// RespostaEvento é o desfecho de um evento da NF-e na SEFAZ.
+type RespostaEvento struct {
+	Chave string `json:"chave"`
+	// Evento é o código do tipo de evento (110111 é o cancelamento).
+	Evento    string `json:"evento"`
+	Sequencia int    `json:"sequencia"`
+	// Status é registrado ou rejeitado. Registrado é o evento vinculado à nota:
+	// no cancelamento, a nota está cancelada.
+	Status string `json:"status"`
+	CStat  int    `json:"cstat,omitempty"`
+	Motivo string `json:"motivo,omitempty"`
+	// Protocolo é o nProt do EVENTO, não o da autorização da nota.
+	Protocolo    string `json:"protocolo,omitempty"`
+	DataRegistro string `json:"data_registro,omitempty"`
+	// XMLBase64 é o procEventoNFe (o evento assinado com o retorno da SEFAZ):
+	// é ele que se guarda junto com o nfeProc. Só vem no evento registrado.
+	XMLBase64 string `json:"xml_b64,omitempty"`
+}

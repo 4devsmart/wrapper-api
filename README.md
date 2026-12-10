@@ -2,8 +2,8 @@
 
 Gera o XML do documento fiscal a partir do seu JSON, assina, transmite à SEFAZ
 ou à prefeitura, e devolve o documento **protocolado**. Atende a NFS-e e a NF-e
-modelo 55. Na NF-e, por enquanto: gerar, transmitir, consultar e o status da
-SEFAZ; cancelamento, carta de correção, inutilização e DANFE ainda não (veja
+modelo 55. Na NF-e, por enquanto: gerar, transmitir, consultar, cancelar e o
+status da SEFAZ; carta de correção, inutilização e DANFE ainda não (veja
 [LIMITACOES](docs/LIMITACOES.md#nf-e-modelo-55)).
 
 **Nada é guardado no servidor.** Nem o XML, nem o certificado.
@@ -301,7 +301,7 @@ foi consumido e o documento se guarda); rejeitada é 422 com `cstat` e `motivo`.
 | Módulo | Rotas (sob `/v1`) |
 |---|---|
 | `nfse` | `xml` · `transmissao` · `eventos/{2 tipos}` · `consulta` · `consulta-dps` · `consultas/{5 tipos}` · `distribuicao` · `pdf` · `municipios/{codigo}` |
-| `nfe` | `xml` · `transmissao` · `consulta` · `status` |
+| `nfe` | `xml` · `transmissao` · `consulta` · `status` · `eventos/cancelamento` |
 
 Eventos: `cancelamento`, `substituicao`.
 
@@ -400,8 +400,7 @@ Leia **[docs/LIMITACOES.md](docs/LIMITACOES.md)**. O essencial:
 - **não paralelize a distribuição DF-e do mesmo CNPJ.** O cursor é seu;
 - **o envio ao provedor não é exercitado em CI**, porque exige um certificado A1
   real. Transmita em homologação com o seu certificado antes de mudar `MODO`;
-- **a NF-e ainda não cancela nem corrige.** Uma nota emitida por aqui só se
-  cancela por outro emissor, até a rota de cancelamento chegar;
+- **a NF-e cancela, mas ainda não corrige.** Não há carta de correção (CC-e);
 - **dê 120s para o container encerrar**, como explica o aviso em [Subindo](#subindo).
 
 ---

@@ -28,7 +28,7 @@ func (m *Modulo) Nome() string { return "nfe" }
 
 // Capacidades lista as operações que o módulo atende.
 func (m *Modulo) Capacidades() []string {
-	return []string{"xml", "transmissao", "consulta", "status"}
+	return []string{"xml", "transmissao", "consulta", "status", "eventos/cancelamento"}
 }
 
 // Registrar monta as rotas do módulo no roteador do servidor.
@@ -40,6 +40,9 @@ func (m *Modulo) Registrar(r modulo.Router) {
 	// Consultas à SEFAZ: POST porque levam o certificado no corpo.
 	r.HandleFunc("POST /consulta", operacao("consulta", atender(m.svc.Consultar, statusOK)))
 	r.HandleFunc("POST /status", operacao("status", atender(m.svc.Status, statusOK)))
+	// Eventos: o certificado assina o evento, que vai à SEFAZ da UF da chave.
+	r.HandleFunc("POST /eventos/cancelamento",
+		operacao("cancelamento", atender(m.svc.Cancelar, statusDoEvento)))
 }
 
 // atender liga uma operação do Operador a um handler: lê o pedido, chama e

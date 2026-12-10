@@ -119,10 +119,10 @@ transmitir: falhou ali, nada saiu.
 ## NF-e modelo 55
 
 O que existe: gerar (`/v1/nfe/xml`), transmitir, consultar pela chave ou pelo
-XML, e o status do webservice da UF. O que ainda **não** existe:
+XML, cancelar (`/v1/nfe/eventos/cancelamento`) e o status do webservice da UF.
+O que ainda **não** existe:
 
-- **Cancelamento e carta de correção.** Uma NF-e emitida por aqui não se cancela
-  por aqui ainda. É o próximo trabalho.
+- **Carta de correção (CC-e) e cancelamento por substituição** (o da NFC-e).
 - **Inutilização de numeração e DANFE.** O PDF da NF-e não sai pela API.
 - **Distribuição DF-e e manifestação do destinatário.**
 - **Contingência.** Só a emissão normal (`tpEmis=1`): SVC, EPEC e FS-DA não.
@@ -138,10 +138,17 @@ autorizada, a consulta pelo XML devolve o nfeProc, e a pela chave só diz a
 situação. O nfeProc só é entregue quando a assinatura confere com o protocolo da
 SEFAZ; sem isso a resposta traz `xml_pendente: true`.
 
-**O que foi exercitado contra a SEFAZ:** status, transmissão e as duas consultas,
-em homologação no DF, com rejeição por IE (cStat 209). Uma nota **autorizada**
-ainda não passou por este serviço: o caminho do nfeProc está coberto por teste,
-não por uma autorização de verdade. Transmita em homologação antes de produção.
+**Cancelamento indeterminado se resolve pela consulta.** Depois de
+`desfecho_indeterminado` no cancelamento, consulte pela chave: `cancelado`
+confirma. Reenviar o mesmo cancelamento não duplica nada; a SEFAZ responde 573
+(duplicidade de evento).
+
+**O que foi exercitado contra a SEFAZ:** status, transmissão, as duas consultas
+e o cancelamento, em homologação no DF: a transmissão com rejeição por IE (cStat
+209), o cancelamento com rejeição por chave inexistente (494). Uma nota
+**autorizada** ainda não passou por este serviço, nem um cancelamento
+registrado: o nfeProc e o procEventoNFe estão cobertos por teste, não por uma
+autorização de verdade. Transmita e cancele em homologação antes de produção.
 
 **Campos usados por nenhum dos exemplos testados contra a lib real**, a
 conferir no primeiro uso: a competência dos ajustes do IBS/CBS (`competApur`),

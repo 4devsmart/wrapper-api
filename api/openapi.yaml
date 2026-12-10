@@ -12,7 +12,7 @@ info:
     |---|---|
     | traduzir seu JSON em XML fiscal e assinar | decidir o que preencher. CFOP, CST, alíquota e valores são seus |
     | transmitir e devolver o retorno protocolado | controlar numeração e série, ou impedir duplicidade |
-    | enviar eventos da NFS-e: cancelamento e substituição | cancelar ou corrigir NF-e (ainda) |
+    | enviar eventos: cancelamento e substituição da NFS-e, cancelamento da NF-e | carta de correção da NF-e (ainda) |
     | gerar o DANFSE a partir do XML | guardar o certificado. Ele vai na requisição |
     | | fila, retry, agendamento ou histórico |
 
@@ -797,6 +797,46 @@ paths:
         "502": { $ref: "#/components/responses/Erro502" }
         "503": { $ref: "#/components/responses/Erro503" }
 
+  /v1/nfe/eventos/cancelamento:
+    post:
+      tags: [nfe]
+      summary: Cancela uma NF-e autorizada
+      description: |
+        Envia o evento de cancelamento (110111) à SEFAZ da UF da chave. Pede a
+        chave, o protocolo da AUTORIZAÇÃO e uma justificativa de 15 a 255
+        caracteres. O prazo é da SEFAZ (em geral 24 horas da autorização);
+        fora dele a recusa vem com o cStat dela.
+
+        Registrado é 200 com o procEventoNFe, que se guarda junto com o
+        nfeProc. Rejeitado é 422 com `cstat` e `motivo`; 573 (duplicidade) diz
+        que já há um cancelamento para a nota, e a consulta confirma.
+
+        Falha no XSD do evento é `422 schema_invalido`, sem nada enviado.
+        `502 desfecho_indeterminado` significa que o evento pode ter sido
+        registrado. Consulte a nota pela chave: `cancelado` confirma.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PedidoCancelamentoNFe" }
+      responses:
+        "200":
+          description: Cancelamento registrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RespostaEventoNFe" }
+        "400": { $ref: "#/components/responses/Erro400" }
+        "422":
+          description: Cancelamento rejeitado pela SEFAZ (corpo completo), ou chave de outro modelo (envelope de erro)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/RespostaEventoNFe" }
+                  - { $ref: "#/components/schemas/Erro" }
+        "502": { $ref: "#/components/responses/Erro502" }
+        "503": { $ref: "#/components/responses/Erro503" }
+
 components:
   securitySchemes:
     bearer:
@@ -932,6 +972,31 @@ components:
         tempo_medio_s: { type: integer, description: "Tempo médio de resposta do serviço, em segundos." }
         data_retorno: { type: string, description: "Previsão de retorno, quando o serviço está paralisado." }
         observacao: { type: string, description: "Observação da SEFAZ sobre o serviço." }
+
+    PedidoCancelamentoNFe:
+      type: object
+      description: "Cancelamento de uma NF-e autorizada (evento 110111)."
+      required: [chave, protocolo, justificativa, certificado]
+      properties:
+        chave: { type: string, description: "Chave de acesso, 44 dígitos." }
+        protocolo: { type: string, description: "nProt da autorização da nota, 15 dígitos." }
+        justificativa: { type: string, minLength: 15, maxLength: 255, description: "Motivo do cancelamento, em Latin-1. Espaços repetidos e quebras de linha viram um espaço." }
+        ambiente: { $ref: "#/components/schemas/Ambiente" }
+        certificado: { $ref: "#/components/schemas/Certificado" }
+
+    RespostaEventoNFe:
+      type: object
+      description: "Desfecho de um evento da NF-e na SEFAZ."
+      properties:
+        chave: { type: string, description: "Chave de acesso da nota." }
+        evento: { type: string, description: "Código do tipo de evento; 110111 é o cancelamento." }
+        sequencia: { type: integer, description: "nSeqEvento do evento enviado." }
+        status: { type: string, enum: [registrado, rejeitado], description: "registrado é o evento vinculado à nota; no cancelamento, a nota está cancelada." }
+        cstat: { type: integer, description: "cStat da SEFAZ: 135 e 136 registrado, 155 cancelamento fora de prazo; outro é rejeição." }
+        motivo: { type: string, description: "Descrição do cStat, como a SEFAZ devolveu." }
+        protocolo: { type: string, description: "nProt do EVENTO, diferente do da autorização." }
+        data_registro: { type: string, description: "Data e hora do registro do evento na SEFAZ." }
+        xml_b64: { type: string, format: byte, description: "O procEventoNFe: o evento assinado com o retorno da SEFAZ. Só no registrado; guarde junto com o nfeProc." }
 
     PedidoTransmissaoNFSe:
       type: object
