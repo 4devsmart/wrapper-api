@@ -8,5 +8,5 @@ import "github.com/4devsmart/wrapper-api/internal/platform/config"
 // ambientes sem os .so (dev, CI, healthcheck): o contrato JSON e a tradução
 // INI funcionam; operações que exigem a lib nativa falham explicitamente.
 func newServicos(_ config.ACBr) *Servicos {
-	return &Servicos{NFSe: indisponivel{}}
+	return &Servicos{NFSe: indisponivel{}, NFe: indisponivel{}}
 }

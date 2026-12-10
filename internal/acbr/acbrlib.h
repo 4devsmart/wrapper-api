@@ -48,7 +48,25 @@ extern int NFSE_ConsultarNFSePorRps(LibHandle handle, const char* aNumeroRps, co
 extern int NFSE_ConsultarSituacao(LibHandle handle, const char* aProtocolo, const char* aNumLote, char* sResposta, int* esTamanho);
 extern int NFSE_ConsultarLoteRps(LibHandle handle, const char* aProtocolo, const char* aNumLote, char* sResposta, int* esTamanho);
 
-/* ----- NF-e (libacbrnfe64): APENAS Distribuição DF-e + Manifestação ----- */
-/* (sem emissão: o escopo do projeto é receber NF-e contra o CNPJ e manifestar). */
+/* ----- NF-e (libacbrnfe64) -----
+ * Assinaturas conferidas em Projetos/ACBrLib/Fontes/NFe/ACBrLibNFeMT.pas.
+ * Boolean do Pascal = unsigned char; Integer = int. */
+extern int NFE_Inicializar(LibHandle* handle, const char* eArqConfig, const char* eChaveCrypt);
+extern int NFE_Finalizar(LibHandle handle);
+extern int NFE_Versao(LibHandle handle, char* sVersao, int* esTamanho);
+extern int NFE_UltimoRetorno(LibHandle handle, char* sMensagem, int* esTamanho);
+extern int NFE_ConfigGravarValor(LibHandle handle, const char* eSessao, const char* eChave, const char* eValor);
+extern int NFE_CarregarINI(LibHandle handle, const char* eArquivoOuINI);
+extern int NFE_CarregarXML(LibHandle handle, const char* eArquivoOuXML);
+extern int NFE_ObterXml(LibHandle handle, int AIndex, char* sResposta, int* esTamanho);
+extern int NFE_LimparLista(LibHandle handle);
+extern int NFE_LimparListaEventos(LibHandle handle);
+extern int NFE_CarregarEventoINI(LibHandle handle, const char* eArquivoOuINI);
+extern int NFE_ValidarRegrasdeNegocios(LibHandle handle, char* sResposta, int* esTamanho);
+extern int NFE_StatusServico(LibHandle handle, char* sResposta, int* esTamanho);
+extern int NFE_Consultar(LibHandle handle, const char* eChaveOuNFe, unsigned char AExtrairEventos, char* sResposta, int* esTamanho);
+extern int NFE_Enviar(LibHandle handle, int ALote, unsigned char AImprimir, unsigned char ASincrono, unsigned char AZipado, char* sResposta, int* esTamanho);
+extern int NFE_EnviarEvento(LibHandle handle, int idLote, char* sResposta, int* esTamanho);
+extern int NFE_SalvarPDF(LibHandle handle, char* sResposta, int* esTamanho);
 
 #endif /* WRAPPER_ACBRLIB_H */

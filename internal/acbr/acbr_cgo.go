@@ -18,7 +18,7 @@ package acbr
 
 /*
 #cgo CFLAGS: -I${SRCDIR}
-#cgo LDFLAGS: -lacbrnfse64
+#cgo LDFLAGS: -lacbrnfse64 -lacbrnfe64
 #include "acbrlib.h"
 */
 import "C"
@@ -89,9 +89,9 @@ type cgoLib struct {
 
 var _ NFSeServico = (*cgoLib)(nil)
 
-// newServicos (cgo) liga o binding real da NFSe.
+// newServicos (cgo) liga os bindings reais da NFS-e e da NF-e.
 func newServicos(cfg config.ACBr) *Servicos {
-	return &Servicos{NFSe: newNFSeLib(cfg)}
+	return &Servicos{NFSe: newNFSeLib(cfg), NFe: newNFeLib(cfg)}
 }
 
 func newNFSeLib(cfg config.ACBr) *cgoLib {
@@ -322,12 +322,17 @@ func (l *cgoLib) InformacoesProvedor(_ context.Context, t Sessao) (Result, error
 }
 
 // salvarPDF chama NFSE_SalvarPDF: gera o DANFSE da nota emitida/carregada e
-// devolve o PDF (decodificado de base64). Best-effort: nil se nao gerar um PDF
-// valido. A resposta e grande (base64), relida via UltimoRetorno por callBuffer.
+// devolve o PDF. Best-effort: nil se não gerar um PDF válido.
 func (l *cgoLib) salvarPDF(h C.LibHandle) []byte {
-	code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
+	return pdfDaResposta(l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 		return C.NFSE_SalvarPDF(h, buf, size)
-	})
+	}))
+}
+
+// pdfDaResposta extrai o PDF da resposta do SalvarPDF de qualquer lib: base64
+// (o normal) ou já binário. nil quando não é um PDF. A resposta é grande, e o
+// callBuffer já a releu inteira pelo UltimoRetorno.
+func pdfDaResposta(code int, resp string) []byte {
 	if code != 0 || resp == "" {
 		return nil
 	}
@@ -335,7 +340,7 @@ func (l *cgoLib) salvarPDF(h C.LibHandle) []byte {
 	if pdf, err := base64.StdEncoding.DecodeString(resp); err == nil && bytes.HasPrefix(pdf, []byte("%PDF")) {
 		return pdf
 	}
-	if bytes.HasPrefix([]byte(resp), []byte("%PDF")) { // ja veio binario
+	if strings.HasPrefix(resp, "%PDF") { // já veio binário
 		return []byte(resp)
 	}
 	return nil

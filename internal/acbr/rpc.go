@@ -15,6 +15,7 @@ package acbr
 // Serviços endereçáveis no worker (o campo Servico do Pedido).
 const (
 	ServicoNFSe = "nfse"
+	ServicoNFe  = "nfe"
 )
 
 // RotaRPC é o caminho HTTP da chamada; RotaHealth responde ao healthcheck do

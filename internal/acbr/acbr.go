@@ -182,6 +182,19 @@ type NFSeServico interface {
 	ConsultarLoteRps(ctx context.Context, t Sessao, protocolo, numLote string) (Result, error)
 }
 
+// NFeServico estende Servico com o que é próprio da NF-e modelo 55.
+//
+// Dos métodos de Servico, a NF-e não tem ObterPDF (não há DANFE por chave sem
+// o XML: devolve ErrNaoSuportado); o DANFE sai de RenderizarPDF. Emitir e
+// Transmitir assinam e validam no XSD antes de enviar, dentro da lib.
+type NFeServico interface {
+	Servico
+	// StatusServico consulta o status do webservice de autorização da UF e do
+	// ambiente configurados na sessão (NFE_StatusServico). Não transmite
+	// documento: é a pergunta "a SEFAZ está no ar?".
+	StatusServico(ctx context.Context, t Sessao) (Result, error)
+}
+
 // SubstituicaoNFSe identifica a NFS-e antiga numa substituição (evita parâmetros
 // posicionais). Os valores vêm da emissão original (número/série/cód. verificação).
 type SubstituicaoNFSe struct {
@@ -197,12 +210,13 @@ type SubstituicaoNFSe struct {
 // (lib indisponível) sem afetar os demais.
 type Servicos struct {
 	NFSe NFSeServico
+	NFe  NFeServico
 }
 
 // Close libera os recursos de todos os serviços.
 func (s *Servicos) Close() error {
 	var firstErr error
-	closers := []interface{ Close() error }{s.NFSe}
+	closers := []interface{ Close() error }{s.NFSe, s.NFe}
 	for _, sv := range closers {
 		if sv == nil {
 			continue

@@ -67,4 +67,7 @@ func (indisponivel) ConsultarSituacao(context.Context, Sessao, string, string) (
 func (indisponivel) ConsultarLoteRps(context.Context, Sessao, string, string) (Result, error) {
 	return Result{}, ErrUnavailable
 }
+func (indisponivel) StatusServico(context.Context, Sessao) (Result, error) {
+	return Result{}, ErrUnavailable
+}
 func (indisponivel) Close() error { return nil }

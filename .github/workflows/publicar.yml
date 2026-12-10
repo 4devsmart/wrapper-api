@@ -91,9 +91,10 @@ jobs:
           fi
           curl -fsS localhost:8080/healthz
           curl -fsS localhost:8080/readyz
-          # backend "cgo" no serviço = a lib nativa realmente carregou.
-          docker logs fumaca-worker 2>&1 | grep -c '"backend":"cgo"' | grep -q '^1$' \
-            || { echo "::error::a lib nativa não carregou no serviço da NFS-e"; docker logs fumaca-worker; exit 1; }
+          # backend "cgo" em cada serviço = as duas libs nativas carregaram
+          # (NFS-e e NF-e). Binding novo muda este número.
+          docker logs fumaca-worker 2>&1 | grep -c '"backend":"cgo"' | grep -q '^2$' \
+            || { echo "::error::as libs nativas não carregaram nos serviços da NFS-e e da NF-e"; docker logs fumaca-worker; exit 1; }
           echo "fumaça OK"
 
       # A fumaça só prova que a lib carrega. Isto gera o XML de um município por

@@ -107,11 +107,18 @@ func (e *espiao) EnviarEvento(_ context.Context, t Sessao, ini string) (Result, 
 	return e.reg("EnviarEvento", t, ini)
 }
 
+// NF-e.
+func (e *espiao) StatusServico(_ context.Context, t Sessao) (Result, error) {
+	return e.reg("StatusServico", t)
+}
+
 // --- o teste ----------------------------------------------------------------
 
 func TestDespacho_CadaMetodoChegaComOsArgumentosCertos(t *testing.T) {
-	e := &espiao{}
-	ts := httptest.NewServer(handlerDeTeste(&Servicos{NFSe: e}, 1))
+	// Um espião por serviço: com um só, um método da NF-e despachado para a
+	// NFS-e passaria despercebido.
+	eNFSe, eNFe := &espiao{}, &espiao{}
+	ts := httptest.NewServer(handlerDeTeste(&Servicos{NFSe: eNFSe, NFe: eNFe}, 1))
 	t.Cleanup(ts.Close)
 	svc := newRemotos(config.ACBr{Workers: []string{ts.URL}, WorkerSlots: 1, WorkerTimeout: 5 * time.Second})
 
@@ -121,8 +128,10 @@ func TestDespacho_CadaMetodoChegaComOsArgumentosCertos(t *testing.T) {
 		servico string
 		cliente any
 		iface   reflect.Type
+		espiao  *espiao
 	}{
-		{ServicoNFSe, svc.NFSe, reflect.TypeFor[NFSeServico]()},
+		{ServicoNFSe, svc.NFSe, reflect.TypeFor[NFSeServico](), eNFSe},
+		{ServicoNFe, svc.NFe, reflect.TypeFor[NFeServico](), eNFe},
 	}
 
 	conferidos := 0
@@ -135,7 +144,8 @@ func TestDespacho_CadaMetodoChegaComOsArgumentosCertos(t *testing.T) {
 			}
 			t.Run(c.servico+"/"+m.Name, func(t *testing.T) {
 				entradas, esperado := sentinelas(t, m.Type, sessao)
-				*e = espiao{}
+				e := c.espiao
+				*eNFSe, *eNFe = espiao{}, espiao{}
 
 				saida := v.MethodByName(m.Name).Call(entradas)
 				if err, _ := reflect.TypeAssert[error](saida[len(saida)-1]); err != nil {

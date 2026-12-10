@@ -81,13 +81,28 @@ func RPCHandler(s *Servicos, slots, maxCalls int) (http.Handler, <-chan struct{}
 // Despachar executa o método pedido no serviço correspondente. conhecido=false
 // quando o par serviço/método não existe: erro de protocolo, não de operação.
 func Despachar(ctx context.Context, s *Servicos, p Pedido) (resp Resposta, conhecido bool) {
-	if p.Servico != ServicoNFSe {
+	switch {
+	case p.Servico == ServicoNFSe && s.NFSe != nil:
+		if r, ok := chamarComum(ctx, s.NFSe, p); ok {
+			return r, true
+		}
+		return chamarNFSe(ctx, s.NFSe, p)
+	case p.Servico == ServicoNFe && s.NFe != nil:
+		if r, ok := chamarComum(ctx, s.NFe, p); ok {
+			return r, true
+		}
+		return chamarNFe(ctx, s.NFe, p)
+	default:
 		return Resposta{}, false
 	}
-	if r, ok := chamarComum(ctx, s.NFSe, p); ok {
-		return r, true
+}
+
+// chamarNFe trata os métodos próprios da NF-e.
+func chamarNFe(ctx context.Context, sv NFeServico, p Pedido) (Resposta, bool) {
+	if p.Metodo == "StatusServico" {
+		return resposta(sv.StatusServico(ctx, p.Sessao)), true
 	}
-	return chamarNFSe(ctx, s.NFSe, p)
+	return Resposta{}, false
 }
 
 // chamarComum trata os métodos da interface Servico.

@@ -54,7 +54,7 @@ func run() error {
 			Backend() string
 			Version(ctx context.Context) (string, error)
 		}
-	}{{"NFSe", svc.NFSe}} {
+	}{{"NFSe", svc.NFSe}, {"NFe", svc.NFe}} {
 		if v, err := b.sv.Version(context.Background()); err != nil {
 			slog.Warn("lib fiscal indisponível", "servico", b.nome, "backend", b.sv.Backend(), "err", err)
 		} else {

@@ -24,12 +24,18 @@ type remoto struct {
 }
 
 // remoto satisfaz a interface de serviço.
-var _ NFSeServico = remoto{}
+var (
+	_ NFSeServico = remoto{}
+	_ NFeServico  = remoto{}
+)
 
 // newRemotos cria os bindings que delegam ao(s) fiscal-worker(s).
 func newRemotos(cfg config.ACBr) *Servicos {
 	p := novoPool(cfg)
-	return &Servicos{NFSe: remoto{servico: ServicoNFSe, pool: p}}
+	return &Servicos{
+		NFSe: remoto{servico: ServicoNFSe, pool: p},
+		NFe:  remoto{servico: ServicoNFe, pool: p},
+	}
 }
 
 // --- pool de workers --------------------------------------------------------
@@ -361,4 +367,11 @@ func (r remoto) ConsultarLoteRps(ctx context.Context, t Sessao, protocolo, numLo
 
 func (r remoto) EnviarEvento(ctx context.Context, t Sessao, ini string) (Result, error) {
 	return r.chamar(ctx, "EnviarEvento", t, Args{INI: ini})
+}
+
+// NF-e.
+
+// StatusServico não leva argumento: UF e ambiente viajam na sessão.
+func (r remoto) StatusServico(ctx context.Context, t Sessao) (Result, error) {
+	return r.chamar(ctx, "StatusServico", t, Args{})
 }

@@ -55,9 +55,9 @@ func (f *servicoFake) Emitir(_ context.Context, t Sessao, ini string) (Result, e
 
 func (f *servicoFake) Version(_ context.Context) (string, error) { return f.versaoFake, nil }
 
-// servicosFake monta um *Servicos com o fake no serviço da NFS-e.
+// servicosFake monta um *Servicos com o mesmo fake nos dois serviços.
 func servicosFake(f *servicoFake) *Servicos {
-	return &Servicos{NFSe: f}
+	return &Servicos{NFSe: f, NFe: f}
 }
 
 // clienteDe monta o binding remoto apontando para um endereço de worker.
@@ -482,6 +482,7 @@ func TestDespachoCobreTodasAsInterfaces(t *testing.T) {
 
 	casos := map[string]reflect.Type{
 		ServicoNFSe: reflect.TypeFor[NFSeServico](),
+		ServicoNFe:  reflect.TypeFor[NFeServico](),
 	}
 	svc := servicosFake(&servicoFake{})
 	for servico, tipo := range casos {

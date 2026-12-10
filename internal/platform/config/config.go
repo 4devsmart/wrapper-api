@@ -76,8 +76,9 @@ type ACBr struct {
 	// IniBasePath é o diretório de RASCUNHO da lib nativa: cada sessão grava ali
 	// o seu arquivo de config antes de operar. Não guarda dado de cliente e pode
 	// ser efêmero (tmpfs serve): o serviço não persiste nada.
-	IniBasePath string
-	SchemasPath string // XSD da NFS-e (por provedor)
+	IniBasePath    string
+	SchemasPath    string // XSD da NFS-e (por provedor)
+	SchemasPathNFe string // XSD da NF-e (pacote de liberação do Portal Nacional)
 	// LogNivel/LogPath ligam o log de depuração da ACBr. PERIGOSO: a partir do
 	// nível 3 ela grava XML e CERTIFICADO em disco. Ligue só para depurar, e
 	// apague depois: num serviço que recebe o certificado por payload, isso é a
@@ -156,6 +157,7 @@ func Load() (Config, error) {
 			WorkerMaxCalls: envInt("ACBR_WORKER_MAX_CALLS", 0),
 			IniBasePath:    env("ACBR_WORK_DIR", filepath.Join(os.TempDir(), "wrapper-acbr")),
 			SchemasPath:    env("ACBR_SCHEMAS_PATH", "/opt/acbr/schemas"),
+			SchemasPathNFe: env("ACBR_SCHEMAS_PATH_NFE", "/opt/acbr/schemas-nfe"),
 			LogNivel:       env("ACBR_LOG_NIVEL", ""),
 			LogPath:        env("ACBR_LOG_PATH", ""),
 		},
