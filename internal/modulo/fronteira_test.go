@@ -94,8 +94,7 @@ func importsDe(t *testing.T, dir string) []string {
 	ctx.UseAllFiles = true // ignora build tags: queremos ver TODOS os arquivos
 	p, err := ctx.ImportDir(dir, 0)
 	if err != nil {
-		var semGo *build.NoGoError
-		if errors.As(err, &semGo) {
+		if _, ok := errors.AsType[*build.NoGoError](err); ok {
 			return nil
 		}
 		// UseAllFiles junta arquivos de builds incompatíveis; os imports ainda

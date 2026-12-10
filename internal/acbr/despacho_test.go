@@ -128,8 +128,7 @@ func TestDespacho_CadaMetodoChegaComOsArgumentosCertos(t *testing.T) {
 	conferidos := 0
 	for _, c := range casos {
 		v := reflect.ValueOf(c.cliente)
-		for i := range c.iface.NumMethod() {
-			m := c.iface.Method(i)
+		for m := range c.iface.Methods() {
 			switch m.Name {
 			case "Backend", "Close", "Version":
 				continue // não atravessam a fronteira com argumentos
@@ -228,8 +227,8 @@ func TestMetodosLocais_TodosExistemNasInterfaces(t *testing.T) {
 	for _, tipo := range []reflect.Type{
 		reflect.TypeFor[NFSeServico](),
 	} {
-		for i := range tipo.NumMethod() {
-			daInterface[tipo.Method(i).Name] = true
+		for m := range tipo.Methods() {
+			daInterface[m.Name] = true
 		}
 	}
 	if len(daInterface) < 20 {

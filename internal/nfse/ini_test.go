@@ -105,7 +105,7 @@ func TestToINI_ReformaETributacaoCompleta(t *testing.T) {
 
 func TestToINI_ServicoIntermComExtInfoCompl(t *testing.T) {
 	p := pedidoSintetico()
-	p.InfDPS.Interm = &Intermediario{Pessoa: Pessoa{CNPJ: "11222333000181", XNome: "Intermediario X", CMun: "4314902", UF: "RS"}}
+	p.InfDPS.Interm = &Intermediario{CNPJ: "11222333000181", XNome: "Intermediario X", CMun: "4314902", UF: "RS"}
 	p.InfDPS.Serv.CNBS = "123456789"
 	p.InfDPS.Serv.MunIncidencia = "4314902"
 	p.InfDPS.Serv.ComExt = &ComExt{MdPrestacao: "1", TpMoeda: 790, VServMoeda: 1000, NDI: "DI-1"}

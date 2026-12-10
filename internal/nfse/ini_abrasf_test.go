@@ -16,7 +16,7 @@ func pedidoAbrasfExemplo() DPSPedido {
 				Pessoa:  Pessoa{CNPJ: "12345678000190", IM: "98765", CMun: "3304557", UF: "RJ"},
 				RegTrib: &RegTrib{OpSimpNac: 3, RegEspTrib: 0, IncentCultural: 2},
 			},
-			Toma: &Tomador{Pessoa: Pessoa{CNPJ: "11222333000181", XNome: "Cliente XPTO"}},
+			Toma: &Tomador{CNPJ: "11222333000181", XNome: "Cliente XPTO"},
 			Serv: Servico{
 				CMunPrestacao: "3304557", ItemListaServico: "01.07", CTribMun: "010701",
 				XDescServ: "Consultoria em TI",
@@ -204,8 +204,7 @@ func TestCodigoPaisEnderecoNacional(t *testing.T) {
 func comTodasAsPessoas(p Pessoa) DPSPedido {
 	d := pedidoAbrasfExemplo()
 	v := reflect.ValueOf(&d.InfDPS).Elem()
-	for i := range v.NumField() {
-		f := v.Field(i)
+	for _, f := range v.Fields() {
 		tipo := f.Type()
 		ponteiro := tipo.Kind() == reflect.Pointer
 		if ponteiro {

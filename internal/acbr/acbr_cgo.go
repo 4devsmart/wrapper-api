@@ -660,8 +660,7 @@ func apagarSessao(base, dir string) {
 		return
 	}
 	causa := err
-	var pe *fs.PathError
-	if errors.As(err, &pe) {
+	if pe, ok := errors.AsType[*fs.PathError](err); ok {
 		causa = pe.Err
 	}
 	slog.Error("diretório da sessão não foi apagado: o certificado ficou em disco", "base", base, "err", causa)

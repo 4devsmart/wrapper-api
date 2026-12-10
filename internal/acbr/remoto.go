@@ -235,8 +235,7 @@ func erroDaResposta(resp Resposta) error {
 //     nada saiu do host, então não há desfecho a descobrir: é ErrUnavailable de
 //     novo, e repetir é seguro. Ver metodosLocais em rpc.go.
 func erroDeTransporte(d *destino, p Pedido, err error) (falhouNoDial bool, falha error) {
-	var opErr *net.OpError
-	if errors.As(err, &opErr) && opErr.Op == "dial" {
+	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Op == "dial" {
 		return true, fmt.Errorf("worker fiscal %s inacessível (%w): %w", d.rotulo, err, ErrUnavailable)
 	}
 	if metodosLocais[p.Metodo] {

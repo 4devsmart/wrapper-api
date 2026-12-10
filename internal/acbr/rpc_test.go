@@ -455,8 +455,8 @@ func TestDespachoCobreTodasAsInterfaces(t *testing.T) {
 	}
 	svc := servicosFake(&servicoFake{})
 	for servico, tipo := range casos {
-		for i := range tipo.NumMethod() {
-			metodo := tipo.Method(i).Name
+		for method := range tipo.Methods() {
+			metodo := method.Name
 			if locais[metodo] {
 				continue
 			}

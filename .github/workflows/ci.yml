@@ -116,7 +116,10 @@ jobs:
           cache: true
       - uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          version: v2.16.0
+          # Compilado com o Go do setup-go: o binário pronto pode ter sido feito
+          # com um Go anterior ao do go.mod, e aí o lint recusa o módulo.
+          install-mode: goinstall
           # verify baixa o JSON Schema do site do golangci a cada run só para
           # validar o .golangci.yml: dependência de rede externa que já derrubou
           # CI por timeout, sem nada a ver com o código.

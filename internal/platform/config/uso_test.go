@@ -82,8 +82,8 @@ func TestTodoCampoDeConfigTemConsumidor(t *testing.T) {
 func camposDe(tipos ...reflect.Type) []string {
 	var nomes []string
 	for _, tp := range tipos {
-		for i := range tp.NumField() {
-			if c := tp.Field(i); c.Type.Kind() != reflect.Struct {
+		for c := range tp.Fields() {
+			if c.Type.Kind() != reflect.Struct {
 				nomes = append(nomes, c.Name)
 			}
 		}

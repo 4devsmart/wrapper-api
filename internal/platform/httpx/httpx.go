@@ -40,8 +40,8 @@ func (e *Erro) Error() string { return e.Codigo + ": " + e.Mensagem }
 // ResponderErro escreve err no envelope. Um erro que não é *Erro é falha do
 // servidor e vira 500 genérico: a mensagem interna não vai para o cliente.
 func ResponderErro(w http.ResponseWriter, err error) {
-	var e *Erro
-	if !errors.As(err, &e) {
+	e, ok := errors.AsType[*Erro](err)
+	if !ok {
 		ErroJSON(w, http.StatusInternalServerError, "erro_interno", "erro interno")
 		return
 	}
@@ -93,20 +93,17 @@ func LerJSON(r *http.Request, dst any) error {
 }
 
 func statusDeErroJSON(err error) int {
-	var maxBytes *http.MaxBytesError
-	if errors.As(err, &maxBytes) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return http.StatusRequestEntityTooLarge
 	}
 	return http.StatusBadRequest
 }
 
 func mensagemDeErroJSON(err error) string {
-	var maxBytes *http.MaxBytesError
-	if errors.As(err, &maxBytes) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return "corpo maior que o limite do servidor (MAX_BODY_BYTES)"
 	}
-	var tipo *json.UnmarshalTypeError
-	if errors.As(err, &tipo) {
+	if tipo, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
 		return "campo " + tipo.Field + ": esperava " + tipo.Type.String() + ", veio " + tipo.Value
 	}
 	msg := err.Error()
