@@ -1,0 +1,131 @@
+{
+  "ambiente": "homologacao",
+  "infNFe": {
+    "ide": {
+      "natOp": "VENDA PARA O EXTERIOR",
+      "serie": 1,
+      "nNF": 4,
+      "dhEmi": "2026-12-10T10:00:00-03:00",
+      "tpNF": 1,
+      "idDest": 3,
+      "finNFe": 1,
+      "indFinal": 0,
+      "indPres": 9,
+      "indIntermed": 0
+    },
+    "emit": {
+      "CNPJ": "11222333000181",
+      "xNome": "EMPRESA DE TESTE LTDA",
+      "enderEmit": {
+        "xLgr": "RUA DAS FLORES",
+        "nro": "100",
+        "xBairro": "CENTRO",
+        "cMun": "3550308",
+        "xMun": "SAO PAULO",
+        "UF": "SP",
+        "CEP": "01001000"
+      },
+      "IE": "111222333444",
+      "CRT": 3
+    },
+    "dest": {
+      "idEstrangeiro": "EXT999",
+      "xNome": "CLIENTE EXTERIOR LLC",
+      "indIEDest": 9,
+      "enderDest": {
+        "xLgr": "HIGH STREET",
+        "nro": "2",
+        "xBairro": "CITY",
+        "cMun": "9999999",
+        "xMun": "EXTERIOR",
+        "UF": "EX",
+        "cPais": 2496,
+        "xPais": "ESTADOS UNIDOS"
+      }
+    },
+    "det": [
+      {
+        "prod": {
+          "cProd": "002",
+          "cEAN": "SEM GTIN",
+          "xProd": "LIQUIDIFICADOR 110V",
+          "NCM": "85094050",
+          "CFOP": "7101",
+          "uCom": "UN",
+          "qCom": 1,
+          "vUnCom": 200,
+          "vProd": 200,
+          "cEANTrib": "SEM GTIN",
+          "uTrib": "UN",
+          "qTrib": 1,
+          "vUnTrib": 200,
+          "indTot": 1,
+          "detExport": [
+            {
+              "nDraw": "20260000001"
+            }
+          ]
+        },
+        "imposto": {
+          "ICMS": {
+            "ICMS40": {
+              "orig": 0,
+              "CST": "41"
+            }
+          },
+          "PIS": {
+            "PISNT": {
+              "CST": "08"
+            }
+          },
+          "COFINS": {
+            "COFINSNT": {
+              "CST": "08"
+            }
+          }
+        }
+      }
+    ],
+    "total": {
+      "ICMSTot": {
+        "vBC": 0,
+        "vICMS": 0,
+        "vICMSDeson": 0,
+        "vFCPUFDest": 0,
+        "vICMSUFDest": 0,
+        "vICMSUFRemet": 0,
+        "vFCP": 0,
+        "vBCST": 0,
+        "vST": 0,
+        "vFCPST": 0,
+        "vFCPSTRet": 0,
+        "vProd": 200,
+        "vFrete": 0,
+        "vSeg": 0,
+        "vDesc": 0,
+        "vII": 0,
+        "vIPI": 0,
+        "vIPIDevol": 0,
+        "vPIS": 0,
+        "vCOFINS": 0,
+        "vOutro": 0,
+        "vNF": 200
+      }
+    },
+    "transp": {
+      "modFrete": 9
+    },
+    "pag": {
+      "detPag": [
+        {
+          "tPag": "90",
+          "vPag": 0
+        }
+      ]
+    },
+    "exporta": {
+      "UFSaidaPais": "SP",
+      "xLocExporta": "PORTO DE SANTOS"
+    }
+  }
+}

@@ -23,6 +23,11 @@ type Builder struct {
 // Sem isso as datas caem em Brasília, que é o default da biblioteca.
 func (b *Builder) EmUF(cuf int) { b.local = LocalDoCodigoUF(cuf) }
 
+// NaUF fixa o fuso pela SIGLA da UF. É para o documento em que o cUF não é
+// pedido e sai da UF do emitente, como a NF-e: o fuso tem de ser o mesmo que
+// a biblioteca vai carimbar a partir dela.
+func (b *Builder) NaUF(uf string) { b.local = LocalDaUF(uf) }
+
 // Local devolve o fuso do documento; Brasília quando não definido.
 func (b *Builder) Local() *time.Location {
 	if b.local == nil {

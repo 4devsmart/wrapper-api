@@ -1,0 +1,139 @@
+{
+  "ambiente": "homologacao",
+  "infNFe": {
+    "ide": {
+      "natOp": "VENDA DE COMBUSTIVEL",
+      "serie": 1,
+      "nNF": 6,
+      "dhEmi": "2026-12-10T10:00:00-03:00",
+      "tpNF": 1,
+      "idDest": 1,
+      "finNFe": 1,
+      "indFinal": 1,
+      "indPres": 1,
+      "indIntermed": 0
+    },
+    "emit": {
+      "CNPJ": "11222333000181",
+      "xNome": "EMPRESA DE TESTE LTDA",
+      "enderEmit": {
+        "xLgr": "RUA DAS FLORES",
+        "nro": "100",
+        "xBairro": "CENTRO",
+        "cMun": "3550308",
+        "xMun": "SAO PAULO",
+        "UF": "SP",
+        "CEP": "01001000"
+      },
+      "IE": "111222333444",
+      "CRT": 3
+    },
+    "dest": {
+      "CPF": "52998224725",
+      "xNome": "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL",
+      "enderDest": {
+        "xLgr": "AVENIDA PAULISTA",
+        "nro": "1000",
+        "xBairro": "BELA VISTA",
+        "cMun": "3550308",
+        "xMun": "SAO PAULO",
+        "UF": "SP",
+        "CEP": "01310100"
+      },
+      "indIEDest": 9
+    },
+    "det": [
+      {
+        "prod": {
+          "cProd": "GAS",
+          "cEAN": "SEM GTIN",
+          "xProd": "GASOLINA COMUM",
+          "NCM": "27101259",
+          "CFOP": "5656",
+          "uCom": "L",
+          "qCom": 40.123,
+          "vUnCom": 6.299,
+          "vProd": 252.73,
+          "cEANTrib": "SEM GTIN",
+          "uTrib": "L",
+          "qTrib": 40.123,
+          "vUnTrib": 6.299,
+          "indTot": 1,
+          "CEST": "0600200",
+          "comb": {
+            "cProdANP": "320102001",
+            "descANP": "GASOLINA C COMUM",
+            "pGLP": 0,
+            "UFCons": "SP",
+            "encerrante": {
+              "nBico": 1,
+              "nTanque": 1,
+              "vEncIni": 1000,
+              "vEncFin": 1040.123
+            }
+          }
+        },
+        "imposto": {
+          "ICMS": {
+            "ICMS61": {
+              "orig": 0,
+              "CST": "61",
+              "qBCMonoRet": 40.123,
+              "adRemICMSRet": 1.47,
+              "vICMSMonoRet": 58.98
+            }
+          },
+          "PIS": {
+            "PISNT": {
+              "CST": "04"
+            }
+          },
+          "COFINS": {
+            "COFINSNT": {
+              "CST": "04"
+            }
+          }
+        }
+      }
+    ],
+    "total": {
+      "ICMSTot": {
+        "vBC": 0,
+        "vICMS": 0,
+        "vICMSDeson": 0,
+        "vFCPUFDest": 0,
+        "vICMSUFDest": 0,
+        "vICMSUFRemet": 0,
+        "vFCP": 0,
+        "vBCST": 0,
+        "vST": 0,
+        "vFCPST": 0,
+        "vFCPSTRet": 0,
+        "vProd": 252.73,
+        "vFrete": 0,
+        "vSeg": 0,
+        "vDesc": 0,
+        "vII": 0,
+        "vIPI": 0,
+        "vIPIDevol": 0,
+        "vPIS": 0,
+        "vCOFINS": 0,
+        "vOutro": 0,
+        "vNF": 252.73,
+        "qBCMonoRet": 40.123,
+        "vICMSMonoRet": 58.98
+      }
+    },
+    "transp": {
+      "modFrete": 9
+    },
+    "pag": {
+      "detPag": [
+        {
+          "tPag": "01",
+          "vPag": 252.73
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "ambiente": "homologacao",
+  "infNFe": {
+    "ide": {
+      "natOp": "COMPRA PARA COMERCIALIZACAO",
+      "serie": 1,
+      "nNF": 3,
+      "dhEmi": "2026-12-10T10:00:00-03:00",
+      "tpNF": 0,
+      "idDest": 3,
+      "finNFe": 1,
+      "indFinal": 0,
+      "indPres": 9,
+      "indIntermed": 0
+    },
+    "emit": {
+      "CNPJ": "11222333000181",
+      "xNome": "EMPRESA DE TESTE LTDA",
+      "enderEmit": {
+        "xLgr": "RUA DAS FLORES",
+        "nro": "100",
+        "xBairro": "CENTRO",
+        "cMun": "3550308",
+        "xMun": "SAO PAULO",
+        "UF": "SP",
+        "CEP": "01001000"
+      },
+      "IE": "111222333444",
+      "CRT": 3
+    },
+    "dest": {
+      "idEstrangeiro": "EXT123",
+      "xNome": "FORNECEDOR EXTERIOR INC",
+      "indIEDest": 9,
+      "enderDest": {
+        "xLgr": "MAIN STREET",
+        "nro": "1",
+        "xBairro": "DOWNTOWN",
+        "cMun": "9999999",
+        "xMun": "EXTERIOR",
+        "UF": "EX",
+        "cPais": 2496,
+        "xPais": "ESTADOS UNIDOS"
+      }
+    },
+    "det": [
+      {
+        "prod": {
+          "cProd": "002",
+          "cEAN": "SEM GTIN",
+          "xProd": "LIQUIDIFICADOR 110V",
+          "NCM": "85094050",
+          "CFOP": "3102",
+          "uCom": "UN",
+          "qCom": 1,
+          "vUnCom": 200,
+          "vProd": 200,
+          "cEANTrib": "SEM GTIN",
+          "uTrib": "UN",
+          "qTrib": 1,
+          "vUnTrib": 200,
+          "indTot": 1,
+          "DI": [
+            {
+              "nDI": "2612345678",
+              "dDI": "2026-12-01",
+              "xLocDesemb": "SANTOS",
+              "UFDesemb": "SP",
+              "dDesemb": "2026-12-05",
+              "tpViaTransp": 1,
+              "vAFRMM": 50,
+              "tpIntermedio": 1,
+              "cExportador": "EXP01",
+              "adi": [
+                {
+                  "nAdicao": 1,
+                  "nSeqAdic": 1,
+                  "cFabricante": "FAB01"
+                }
+              ]
+            }
+          ]
+        },
+        "imposto": {
+          "ICMS": {
+            "ICMS00": {
+              "orig": 1,
+              "CST": "00",
+              "modBC": 3,
+              "vBC": 300,
+              "pICMS": 18,
+              "vICMS": 54
+            }
+          },
+          "II": {
+            "vBC": 200,
+            "vDespAdu": 10,
+            "vII": 20,
+            "vIOF": 0
+          },
+          "IPI": {
+            "cEnq": "999",
+            "IPITrib": {
+              "CST": "00",
+              "vBC": 220,
+              "pIPI": 5,
+              "vIPI": 11
+            }
+          },
+          "PIS": {
+            "PISAliq": {
+              "CST": "01",
+              "vBC": 200,
+              "pPIS": 2.1,
+              "vPIS": 4.2
+            }
+          },
+          "COFINS": {
+            "COFINSAliq": {
+              "CST": "01",
+              "vBC": 200,
+              "pCOFINS": 9.65,
+              "vCOFINS": 19.3
+            }
+          }
+        }
+      }
+    ],
+    "total": {
+      "ICMSTot": {
+        "vBC": 300,
+        "vICMS": 54,
+        "vICMSDeson": 0,
+        "vFCPUFDest": 0,
+        "vICMSUFDest": 0,
+        "vICMSUFRemet": 0,
+        "vFCP": 0,
+        "vBCST": 0,
+        "vST": 0,
+        "vFCPST": 0,
+        "vFCPSTRet": 0,
+        "vProd": 200,
+        "vFrete": 0,
+        "vSeg": 0,
+        "vDesc": 0,
+        "vII": 20,
+        "vIPI": 11,
+        "vIPIDevol": 0,
+        "vPIS": 4.2,
+        "vCOFINS": 19.3,
+        "vOutro": 0,
+        "vNF": 231
+      }
+    },
+    "transp": {
+      "modFrete": 9
+    },
+    "pag": {
+      "detPag": [
+        {
+          "tPag": "90",
+          "vPag": 0
+        }
+      ]
+    }
+  }
+}

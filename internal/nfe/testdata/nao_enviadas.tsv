@@ -1,0 +1,205 @@
+# Chaves que o leitor de INI da biblioteca aceita e o contrato da NF-e NÃO
+# envia, com o motivo. O lockstep (lockstep_test.go) só cobra o que não estiver
+# aqui, que é o que aparecer depois de um bump da biblioteca.
+#
+# A maioria é apelido: o leitor aceita o nome antigo do INI do ACBr como
+# alternativa ao do leiaute (ReadString(s,'vBC', ReadString(s,'ValorBase')))
+# e enviamos o do leiaute. O resto é campo de leiaute anterior ao 4.00, que o
+# XSD do PL_010i não tem: enviá-lo produziria XML inválido.
+#
+# Gerado a partir do fonte pinado e revisado à mão; ao mexer, mantenha o motivo.
+# Formato: <secao>/<chave>  <TAB>  <motivo>
+adi/CodigoFabricante	apelido legado de cFabricante, que enviamos
+adi/DescontoADI	apelido legado de vDescDI, que enviamos
+adi/NumeroAdicao	apelido legado de nAdicao, que enviamos
+autXML/CNPJCPF	apelido legado de CNPJ, que enviamos
+COFINS/Aliquota	apelido legado de pCOFINS, que enviamos
+COFINS/Quantidade	apelido legado de qBCProd, que enviamos
+COFINSST/AliquotaPerc	apelido legado de pCOFINS, que enviamos
+COFINSST/AliquotaValor	apelido legado de vAliqProd, que enviamos
+COFINSST/Quantidade	apelido legado de qBCProd, que enviamos
+COFINSST/ValorBase	apelido legado de vBC, que enviamos
+COFINSST/ValorCOFINSST	apelido legado de vCOFINS, que enviamos
+COFINS/Valor	apelido legado de vCOFINS, que enviamos
+COFINS/ValorAliquota	apelido legado de vAliqProd, que enviamos
+COFINS/ValorBase	apelido legado de vBC, que enviamos
+Combustivel/pMixGN	leiaute 3.10: o comb do PL_010i não tem pMixGN
+DadosAdicionais/Complemento	apelido legado de infCpl, que enviamos
+DadosAdicionais/Fisco	apelido legado de infAdFisco, que enviamos
+Destinatario/Bairro	apelido legado de xBairro, que enviamos
+Destinatario/Cidade	apelido legado de xMun, que enviamos
+Destinatario/CidadeCod	apelido legado de cMun, que enviamos
+Destinatario/CNPJCPF	apelido legado de CNPJ, que enviamos
+Destinatario/Complemento	apelido legado de xCpl, que enviamos
+Destinatario/Logradouro	apelido legado de xLgr, que enviamos
+Destinatario/NomeRazao	apelido legado de xNome, que enviamos
+Destinatario/Numero	apelido legado de nro, que enviamos
+Destinatario/Pais	apelido legado de xPais, que enviamos
+Destinatario/PaisCod	apelido legado de cPais, que enviamos
+DI/CodigoExportador	apelido legado de cExportador, que enviamos
+DI/DataDesembaraco	apelido legado de dDesemb, que enviamos
+DI/DataRegistroDI	apelido legado de dDi, que enviamos
+DI/LocalDesembaraco	apelido legado de xLocDesemb, que enviamos
+DI/NumeroDI	nome antigo; enviamos nDi, que a biblioteca lê como alternativa
+DI/UFDesembaraco	apelido legado de UFDesemb, que enviamos
+Duplicata/DataVencimento	apelido legado de dVenc, que enviamos
+Duplicata/Numero	apelido legado de nDup, que enviamos
+Duplicata/Valor	apelido legado de vDup, que enviamos
+Emitente/Bairro	apelido legado de xBairro, que enviamos
+Emitente/Cidade	apelido legado de xMun, que enviamos
+Emitente/CidadeCod	apelido legado de cMun, que enviamos
+Emitente/cMunFG	o cMunFG vai em [Identificacao]; aqui é só o fallback do leitor
+Emitente/CNPJCPF	apelido legado de CNPJ, que enviamos
+Emitente/Complemento	apelido legado de xCpl, que enviamos
+Emitente/cUF	o cUF sai da UF do emitente, que a biblioteca converte; pedir os dois abriria a divergência
+Emitente/Fantasia	apelido legado de xFant, que enviamos
+Emitente/Logradouro	apelido legado de xLgr, que enviamos
+Emitente/Numero	apelido legado de nro, que enviamos
+Emitente/Pais	apelido legado de xPais, que enviamos
+Emitente/PaisCod	apelido legado de cPais, que enviamos
+Emitente/Razao	apelido legado de xNome, que enviamos
+Entrega/CNPJCPF	apelido legado de CNPJ, que enviamos
+Entrega/Pais	apelido legado de xPais, que enviamos
+Entrega/PaisCod	apelido legado de cPais, que enviamos
+exporta/UFembarq	nome antigo; enviamos UFSaidaPais, que a biblioteca lê como alternativa
+exporta/xLocEmbarq	leiaute 3.10: o PL_010i usa UFSaidaPais e xLocExporta
+Fatura/Numero	apelido legado de nFat, que enviamos
+Fatura/ValorDesconto	apelido legado de vDesc, que enviamos
+Fatura/ValorLiquido	apelido legado de vLiq, que enviamos
+Fatura/ValorOriginal	apelido legado de vOrig, que enviamos
+gIBSCBSSemProcJur/vBC	fora do PL_010i v1.02 que validamos: o XSD não tem o grupo
+gIBSCBSSemProcJur/vCBS	fora do PL_010i v1.02 que validamos: o XSD não tem o grupo
+gIBSCBSSemProcJur/vIBSMun	fora do PL_010i v1.02 que validamos: o XSD não tem o grupo
+gIBSCBSSemProcJur/vIBSUF	fora do PL_010i v1.02 que validamos: o XSD não tem o grupo
+gIBSCBS/vOperacIndiv	fora do PL_010i v1.02 que validamos: o XSD não tem o campo
+gIBSCBS/vRedAjusteIndiv	fora do PL_010i v1.02 que validamos: o XSD não tem o campo
+gIBSCBS/vRedSocialIndiv	fora do PL_010i v1.02 que validamos: o XSD não tem o campo
+gIBSCBS/vTornaIndiv	fora do PL_010i v1.02 que validamos: o XSD não tem o campo
+gPagAntecipado/chDFePagAnt	chave de item da classe base; o leitor da NF-e não chama Ler_gPagAntecipadoProd
+gPagAntecipado/nItemPagAnt	chave de item da classe base; o leitor da NF-e não chama Ler_gPagAntecipadoProd
+ICMS/Aliquota	apelido legado de pICMS, que enviamos
+ICMS/AliquotaST	apelido legado de pICMSST, que enviamos
+ICMSComb/vBCICMS	leiaute 3.10: o comb do PL_010i não tem o grupo ICMSComb
+ICMSComb/vBCICMSST	leiaute 3.10: o comb do PL_010i não tem o grupo ICMSComb
+ICMSComb/vICMS	leiaute 3.10: o comb do PL_010i não tem o grupo ICMSComb
+ICMSComb/vICMSST	leiaute 3.10: o comb do PL_010i não tem o grupo ICMSComb
+ICMSCons/UFCons	leiaute 3.10: o comb do PL_010i não tem o grupo ICMSCons
+ICMSCons/vBCICMSSTCons	leiaute 3.10: o comb do PL_010i não tem o grupo ICMSCons
+ICMSCons/vICMSSTCons	leiaute 3.10: o comb do PL_010i não tem o grupo ICMSCons
+ICMSInter/vBCICMSSTDest	leiaute 3.10: o comb do PL_010i não tem o grupo ICMSInter
+ICMSInter/vICMSSTDest	leiaute 3.10: o comb do PL_010i não tem o grupo ICMSInter
+ICMS/Modalidade	apelido legado de modBC, que enviamos
+ICMS/ModalidadeST	apelido legado de modBCST, que enviamos
+ICMS/Origem	apelido legado de orig, que enviamos
+ICMS/PercentualFCP	apelido legado de pFCP, que enviamos
+ICMS/PercentualFCPST	apelido legado de pFCPST, que enviamos
+ICMS/PercentualFCPSTRet	apelido legado de pFCPSTRet, que enviamos
+ICMS/PercentualMargemST	apelido legado de pMVAST, que enviamos
+ICMS/PercentualReducao	apelido legado de pRedBC, que enviamos
+ICMS/PercentualReducaoST	apelido legado de pRedBCST, que enviamos
+ICMS/Valor	apelido legado de vICMS, que enviamos
+ICMS/ValorBase	apelido legado de vBC, que enviamos
+ICMS/ValorBaseFCP	apelido legado de vBCFCP, que enviamos
+ICMS/ValorBaseFCPST	apelido legado de vBCFCPST, que enviamos
+ICMS/ValorBaseFCPSTRes	apelido legado de vBCFCPSTRet, que enviamos
+ICMS/ValorBaseST	apelido legado de vBCST, que enviamos
+ICMS/ValorFCP	apelido legado de vFCP, que enviamos
+ICMS/ValorFCPST	apelido legado de vFCPST, que enviamos
+ICMS/ValorFCPSTRet	apelido legado de vFCPSTRet, que enviamos
+ICMS/ValorST	apelido legado de vICMSST, que enviamos
+Identificacao/Codigo	apelido legado de cNF, que enviamos
+Identificacao/dEmi	apelido legado de dhEmi, que enviamos
+Identificacao/dSaiEnt	apelido legado de dhSaiEnt, que enviamos
+Identificacao/Emissao	apelido legado de dhEmi, que enviamos
+Identificacao/Finalidade	apelido legado de finNFe, que enviamos
+Identificacao/FormaPag	leiaute 3.10: no 4.00 o indPag é de cada forma de pagamento ([pagnnn])
+Identificacao/hSaiEnt	leiaute 2.00: a hora vai junto da data em dhSaiEnt
+Identificacao/indPag	leiaute 3.10: no 4.00 o indPag é de cada forma de pagamento ([pagnnn])
+Identificacao/Modelo	apelido legado de mod, que enviamos
+Identificacao/NaturezaOperacao	apelido legado de natOp, que enviamos
+Identificacao/Numero	apelido legado de nNF, que enviamos
+Identificacao/Saida	apelido legado de dhSaiEnt, que enviamos
+Identificacao/Tipo	apelido legado de tpNF, que enviamos
+II/ValorBase	apelido legado de vBC, que enviamos
+II/ValorDespAduaneiras	apelido legado de vDespAdu, que enviamos
+II/ValorII	apelido legado de vII, que enviamos
+II/ValorIOF	apelido legado de vIOF, que enviamos
+IPI/Aliquota	apelido legado de pIPI, que enviamos
+IPI/ClasseEnquadramento	leiaute 3.10: a classe de enquadramento saiu do IPI no 4.00
+IPI/clEnq	leiaute 3.10: a classe de enquadramento saiu do IPI no 4.00
+IPI/CNPJProdutor	apelido legado de CNPJProd, que enviamos
+IPI/CodigoEnquadramento	apelido legado de cEnq, que enviamos
+IPI/CodigoSeloIPI	apelido legado de cSelo, que enviamos
+IPI/Quantidade	apelido legado de qUnid, que enviamos
+IPI/QuantidadeSelos	apelido legado de qSelo, que enviamos
+IPI/Valor	apelido legado de vIPI, que enviamos
+IPI/ValorBase	apelido legado de vBC, que enviamos
+IPI/ValorUnidade	apelido legado de vUnid, que enviamos
+Medicamento/dFab	leiaute 3.10: no 4.00 lote, fabricação e validade vão em rastro
+Medicamento/dVal	leiaute 3.10: no 4.00 lote, fabricação e validade vão em rastro
+Medicamento/nLote	leiaute 3.10: no 4.00 lote, fabricação e validade vão em rastro
+Medicamento/qLote	leiaute 3.10: no 4.00 lote, fabricação e validade vão em rastro
+NFref/CNPJCPF	apelido legado de CNPJ, que enviamos
+NFref/ModECF	apelido legado de mod, que enviamos
+NFref/Modelo	apelido legado de mod, que enviamos
+obsCont/Campo	apelido legado de xCampo, que enviamos
+obsCont/Texto	apelido legado de xTexto, que enviamos
+obsFisco/Campo	apelido legado de xCampo, que enviamos
+obsFisco/Texto	apelido legado de xTexto, que enviamos
+PIS/Aliquota	apelido legado de pPIS, que enviamos
+PIS/Quantidade	apelido legado de qBCProd, que enviamos
+PISST/AliquotaPerc	apelido legado de pPis, que enviamos
+PISST/AliquotaValor	apelido legado de vAliqProd, que enviamos
+PISST/Quantidade	apelido legado de qBCProd, que enviamos
+PISST/ValorBase	apelido legado de vBC, que enviamos
+PISST/ValorPISST	apelido legado de vPIS, que enviamos
+PIS/Valor	apelido legado de vPIS, que enviamos
+PIS/ValorAliquota	apelido legado de vAliqProd, que enviamos
+PIS/ValorBase	apelido legado de vBC, que enviamos
+Produto/Codigo	apelido legado de cProd, que enviamos
+Produto/Descricao	apelido legado de xProd, que enviamos
+Produto/EAN	apelido legado de cEAN, que enviamos
+Produto/pDevol	enviado em [impostoDevolnnn], que a biblioteca lê depois e sobrepõe
+Produto/Quantidade	apelido legado de qCom, que enviamos
+Produto/Unidade	apelido legado de uCom, que enviamos
+Produto/ValorDesconto	apelido legado de vDesc, que enviamos
+Produto/ValorTotal	apelido legado de vProd, que enviamos
+Produto/ValorUnitario	apelido legado de vUnCom, que enviamos
+Produto/vIPIDevol	enviado em [impostoDevolnnn], que a biblioteca lê depois e sobrepõe
+Retirada/CNPJCPF	apelido legado de CNPJ, que enviamos
+Retirada/Pais	apelido legado de xPais, que enviamos
+Retirada/PaisCod	apelido legado de cPais, que enviamos
+Total/BaseICMS	apelido legado de vBC, que enviamos
+Total/BaseICMSSubstituicao	apelido legado de vBCST, que enviamos
+Total/ValorCOFINS	apelido legado de vCOFINS, que enviamos
+Total/ValorDesconto	apelido legado de vDesc, que enviamos
+Total/ValorFCP	apelido legado de vFCP, que enviamos
+Total/ValorFCPST	apelido legado de vFCPST, que enviamos
+Total/ValorFCPSTRet	apelido legado de vFCPSTRet, que enviamos
+Total/ValorFrete	apelido legado de vFrete, que enviamos
+Total/ValorICMS	apelido legado de vICMS, que enviamos
+Total/ValorICMSSubstituicao	apelido legado de vST, que enviamos
+Total/ValorII	apelido legado de vII, que enviamos
+Total/ValorIPI	apelido legado de vIPI, que enviamos
+Total/ValorIPIDevol	apelido legado de vIPIDevol, que enviamos
+Total/ValorNota	apelido legado de vNF, que enviamos
+Total/ValorOutrasDespesas	apelido legado de vOutro, que enviamos
+Total/ValorPIS	apelido legado de vPIS, que enviamos
+Total/ValorProduto	apelido legado de vProd, que enviamos
+Total/ValorSeguro	apelido legado de vSeg, que enviamos
+Transportador/Aliquota	apelido legado de pICMSRet, que enviamos
+Transportador/Cidade	apelido legado de xMun, que enviamos
+Transportador/CidadeCod	apelido legado de cMunFG, que enviamos
+Transportador/Endereco	apelido legado de xEnder, que enviamos
+Transportador/FretePorConta	apelido legado de modFrete, que enviamos
+Transportador/NomeRazao	apelido legado de xNome, que enviamos
+Transportador/Valor	apelido legado de vICMSRet, que enviamos
+Transportador/ValorBase	apelido legado de vBCRet, que enviamos
+Transportador/ValorServico	apelido legado de vServ, que enviamos
+Veiculo/CM3	apelido legado de Cilin, que enviamos
+Veiculo/CMKG	apelido legado de CMT, que enviamos
+Volume/Especie	apelido legado de esp, que enviamos
+Volume/Numeracao	apelido legado de qVol, que enviamos
+Volume/PesoBruto	apelido legado de pesoB, que enviamos
+Volume/PesoLiquido	apelido legado de qVol, que enviamos
+Volume/Quantidade	apelido legado de qVol, que enviamos
