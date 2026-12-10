@@ -85,7 +85,7 @@ func (o *Operador) cancelar(ctx context.Context, t acbr.Sessao, layout Layout, p
 
 	res, err := o.lib.Cancelar(ctx, t, ToINICancelamento(p.Chave, p.Municipio, e))
 	if err != nil {
-		return RespostaEvento{}, o.erroDaLib(ctx, res, err)
+		return RespostaEvento{}, o.erroDaLib(res, err)
 	}
 	if err := o.naoSuportada(ctx, t, p.Municipio, res.Resposta, "cancelamento"); err != nil {
 		return RespostaEvento{}, err
@@ -130,7 +130,7 @@ func (o *Operador) cancelarPorEvento(ctx context.Context, t acbr.Sessao,
 		Motivo:    strings.TrimSpace(e.Motivo),
 	}))
 	if err != nil {
-		return RespostaEvento{}, o.erroDaLib(ctx, res, err)
+		return RespostaEvento{}, o.erroDaLib(res, err)
 	}
 	if err := o.naoSuportada(ctx, t, p.Municipio, res.Resposta, "cancelamento"); err != nil {
 		return RespostaEvento{}, err
@@ -178,7 +178,7 @@ func (o *Operador) substituir(ctx context.Context, t acbr.Sessao, layout Layout,
 	}
 	res, err := o.lib.SubstituirNFSe(ctx, t, ToINIDoLayout(layout, e.DPS), sub)
 	if err != nil {
-		return RespostaEvento{}, o.erroDaLib(ctx, res, err)
+		return RespostaEvento{}, o.erroDaLib(res, err)
 	}
 	if err := o.naoSuportada(ctx, t, p.Municipio, res.Resposta, "substituição"); err != nil {
 		return RespostaEvento{}, err
@@ -202,7 +202,7 @@ func (o *Operador) substituirPorDPS(ctx context.Context, t acbr.Sessao,
 	}
 	res, err := o.lib.Emitir(ctx, t, ToINISubstituicaoPN(e))
 	if err != nil {
-		return RespostaEvento{}, o.erroDaLib(ctx, res, err)
+		return RespostaEvento{}, o.erroDaLib(res, err)
 	}
 	if err := o.naoSuportada(ctx, t, cmun, res.Resposta, "substituição"); err != nil {
 		return RespostaEvento{}, err

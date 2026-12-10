@@ -153,7 +153,7 @@ func (o *Operador) respostaDaConsulta(ctx context.Context, t acbr.Sessao,
 	cmun string, res acbr.Result, err error) (RespostaConsulta, error) {
 
 	if err != nil {
-		return RespostaConsulta{}, o.erroDaLib(ctx, res, err)
+		return RespostaConsulta{}, o.erroDaLib(res, err)
 	}
 	if err := o.naoSuportada(ctx, t, cmun, res.Resposta, "esta consulta"); err != nil {
 		return RespostaConsulta{}, err

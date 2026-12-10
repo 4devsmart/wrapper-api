@@ -210,7 +210,7 @@ func SoDigitos(s string) string {
 //   - o resto: a lib falhou de forma conhecida (502).
 func ErroDaLib(doc string, res acbr.Result, err error) *httpx.Erro {
 	detalhes := detalhesDaLib(res)
-	codigo := CodigoDoErroDaLib(err)
+	codigo := codigoDoErroDaLib(err)
 	switch codigo {
 	case "lib_indisponivel":
 		return httpx.ErroComDetalhes(http.StatusServiceUnavailable, codigo,
@@ -228,8 +228,8 @@ func ErroDaLib(doc string, res acbr.Result, err error) *httpx.Erro {
 	}
 }
 
-// CodigoDoErroDaLib é o código que ErroDaLib dá ao erro.
-func CodigoDoErroDaLib(err error) string {
+// codigoDoErroDaLib é o código que ErroDaLib dá ao erro.
+func codigoDoErroDaLib(err error) string {
 	switch {
 	case errors.Is(err, acbr.ErrUnavailable):
 		return "lib_indisponivel"

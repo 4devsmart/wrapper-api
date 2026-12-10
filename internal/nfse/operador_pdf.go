@@ -64,7 +64,7 @@ func (o *Operador) pdfDoXML(ctx context.Context, p PedidoPDF) (acbr.Sessao, stri
 	t.Config = append(t.Config, acbr.ConfigKV{Section: secaoACBr, Key: "CodigoMunicipio", Value: cmun})
 	res, err := o.lib.RenderizarPDF(ctx, t, xml)
 	if err != nil {
-		return t, cmun, res, o.erroDaLib(ctx, res, err)
+		return t, cmun, res, o.erroDaLib(res, err)
 	}
 	return t, cmun, res, nil
 }
@@ -88,7 +88,7 @@ func (o *Operador) pdfDaChave(ctx context.Context, p PedidoPDF) (acbr.Sessao, st
 	t := o.sessaoDoEmitente(p.Emitente, cmun, p.Ambiente, p.Certificado, p.Credenciais)
 	res, err := o.lib.ObterPDF(ctx, t, p.Chave)
 	if err != nil {
-		return t, cmun, res, o.erroDaLib(ctx, res, err)
+		return t, cmun, res, o.erroDaLib(res, err)
 	}
 	return t, cmun, res, nil
 }

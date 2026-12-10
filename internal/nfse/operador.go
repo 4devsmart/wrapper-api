@@ -52,7 +52,7 @@ func (o *Operador) GerarXML(ctx context.Context, p DPSPedido) (RespostaXML, erro
 	t := o.sessao(cnpj, rota.Sessao, p.InfDPS.Prest.Pessoa, p.Ambiente, fiscal.Certificado{}, Credenciais{})
 	xml, val, res, err := fiscal.Montar(ctx, o.lib, t, ToINIDoLayout(layout, p))
 	if err != nil {
-		return RespostaXML{}, o.erroDaLib(ctx, res, err)
+		return RespostaXML{}, o.erroDaLib(res, err)
 	}
 	if strings.TrimSpace(xml) == "" {
 		return RespostaXML{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "xml_nao_montado",
@@ -107,7 +107,7 @@ func (o *Operador) Transmitir(ctx context.Context, p PedidoTransmissao) (Respost
 
 	res, err := o.lib.Transmitir(ctx, t, xml)
 	if err != nil {
-		return RespostaTransmissao{}, o.erroDaLib(ctx, res, err)
+		return RespostaTransmissao{}, o.erroDaLib(res, err)
 	}
 	if err := o.naoSuportada(ctx, t, rota.Sessao, res.Resposta, "emissão"); err != nil {
 		return RespostaTransmissao{}, err
@@ -142,7 +142,7 @@ func (o *Operador) ConsultarLote(ctx context.Context, p PedidoConsulta) (Respost
 	}
 	res, err := o.lib.ConsultarLoteRps(ctx, t, p.Protocolo, p.NumeroLote)
 	if err != nil {
-		return RespostaTransmissao{}, o.erroDaLib(ctx, res, err)
+		return RespostaTransmissao{}, o.erroDaLib(res, err)
 	}
 	if err := o.naoSuportada(ctx, t, p.Municipio, res.Resposta, "consulta de lote"); err != nil {
 		return RespostaTransmissao{}, err
@@ -198,13 +198,11 @@ func (o *Operador) abrirConsulta(ctx context.Context, p *PedidoConsulta) (acbr.S
 func (o *Operador) rota(ctx context.Context, cmun string) (Rota, error) {
 	c := fiscal.SoDigitos(cmun)
 	if c == "" {
-		registrarDesfecho(ctx, "campo_obrigatorio", nil)
 		return Rota{}, httpx.NovoErro(http.StatusBadRequest, "campo_obrigatorio",
 			"município (código IBGE) é obrigatório: é ele que decide o provedor de NFS-e")
 	}
 	r, ok := RotaDoMunicipio(c)
 	if !ok {
-		registrarDesfecho(ctx, "provedor_nao_suportado", nil)
 		return Rota{}, httpx.ErroComDetalhes(http.StatusUnprocessableEntity, "provedor_nao_suportado",
 			"o município "+c+" não tem provedor de NFS-e conhecido nesta versão da tabela",
 			map[string]any{"municipio": c})
@@ -273,7 +271,6 @@ func (o *Operador) naoSuportada(ctx context.Context, t acbr.Sessao, cmun, respos
 	if !OperacaoNaoSuportada(resposta) {
 		return nil
 	}
-	registrarDesfecho(ctx, "operacao_nao_suportada", nil)
 	det := map[string]any{"municipio": cmun, "resposta": resposta}
 	provedor := provedorDoMunicipio(cmun)
 	alvo := "este provedor"
@@ -301,8 +298,7 @@ func (o *Operador) capacidades(ctx context.Context, t acbr.Sessao) (Capacidades,
 	return c, len(c.Servicos) > 0
 }
 
-// erroDaLib anota o desfecho e traduz a falha do binding na recusa.
-func (o *Operador) erroDaLib(ctx context.Context, res acbr.Result, err error) error {
-	registrarDesfecho(ctx, fiscal.CodigoDoErroDaLib(err), nil)
+// erroDaLib traduz a falha do binding na recusa.
+func (o *Operador) erroDaLib(res acbr.Result, err error) error {
 	return fiscal.ErroDaLib("NFS-e", res, err)
 }
