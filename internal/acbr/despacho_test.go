@@ -111,6 +111,9 @@ func (e *espiao) EnviarEvento(_ context.Context, t Sessao, ini string) (Result, 
 func (e *espiao) StatusServico(_ context.Context, t Sessao) (Result, error) {
 	return e.reg("StatusServico", t)
 }
+func (e *espiao) ConsultarXML(_ context.Context, t Sessao, xml string) (Result, error) {
+	return e.reg("ConsultarXML", t, xml)
+}
 
 // --- o teste ----------------------------------------------------------------
 

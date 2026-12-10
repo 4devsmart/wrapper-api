@@ -193,6 +193,12 @@ type NFeServico interface {
 	// ambiente configurados na sessão (NFE_StatusServico). Não transmite
 	// documento: é a pergunta "a SEFAZ está no ar?".
 	StatusServico(ctx context.Context, t Sessao) (Result, error)
+	// ConsultarXML carrega o XML da geração e consulta a situação dele na
+	// SEFAZ (NFE_CarregarXML → NFE_Consultar). Se a nota foi autorizada, a lib
+	// anexa o protocolo e o XML devolvido é o nfeProc: é a recuperação de uma
+	// transmissão cujo desfecho se perdeu. Pela chave só, a consulta diz a
+	// situação mas não devolve documento que se possa guardar.
+	ConsultarXML(ctx context.Context, t Sessao, xml string) (Result, error)
 }
 
 // SubstituicaoNFSe identifica a NFS-e antiga numa substituição (evita parâmetros

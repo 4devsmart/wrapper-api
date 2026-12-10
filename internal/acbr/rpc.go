@@ -60,7 +60,7 @@ type Pedido struct {
 // custaria a legibilidade dos dois lados do protocolo.
 type Args struct {
 	INI            string `json:"ini,omitempty"`             // Emitir, MontarXML, Cancelar, eventos
-	XML            string `json:"xml,omitempty"`             // RenderizarPDF, Transmitir
+	XML            string `json:"xml,omitempty"`             // RenderizarPDF, Transmitir, ConsultarXML
 	Chave          string `json:"chave,omitempty"`           // Consultar, ObterPDF
 	Numero         string `json:"numero,omitempty"`          // ConsultarPorNumero/Faixa (inicial), ConsultarPorRps
 	NumeroFinal    string `json:"numero_final,omitempty"`    // ConsultarPorFaixa

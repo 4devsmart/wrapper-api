@@ -153,6 +153,40 @@ func (l *nfeLib) Cancelar(_ context.Context, t Sessao, ini string) (Result, erro
 	})
 }
 
+// ConsultarXML carrega o XML, assina e consulta a nota carregada: com a lista
+// não vazia, NFE_Consultar ignora a chave e usa o Id da última nota, e na
+// autorização anexa o protNFe a ela. O XML devolvido é então o nfeProc.
+//
+// Assinar antes é o que torna o nfeProc válido. O XML da geração não é
+// assinado, e sem assinatura a lib anexaria o protocolo mesmo assim (o
+// ValidarDigest só compara quando há DigestValue): sairia um nfeProc sem
+// Signature. A assinatura RSA da NF-e é determinística, então o mesmo XML com o
+// mesmo certificado reproduz a do envio, e o ValidarDigest (ligado por padrão)
+// recusa se o digVal do protocolo não for o desta nota.
+func (l *nfeLib) ConsultarXML(_ context.Context, t Sessao, xml string) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
+		if res, err := l.carregarXML(h, xml); err != nil {
+			return res, err
+		}
+		if code := int(C.NFE_Assinar(h)); code != 0 {
+			return Result{Codigo: code, Resposta: l.s.ultimoRetorno(h, 0)},
+				fmt.Errorf("NFE_Assinar falhou: %d", code)
+		}
+		vazio, free := cstrFree("")
+		defer free()
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			return C.NFE_Consultar(h, vazio, cFalso, buf, size)
+		})
+		res := Result{Codigo: code, Resposta: resp}
+		if code == 0 {
+			if _, x := l.obterXML(h); x != "" {
+				res.XML = x
+			}
+		}
+		return res, nil
+	})
+}
+
 // ObterPDF não existe para a NF-e: sem o XML não há DANFE. O DANFE sai de
 // RenderizarPDF, a partir do XML autorizado que o cliente guardou.
 func (l *nfeLib) ObterPDF(context.Context, Sessao, string) (Result, error) {

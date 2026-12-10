@@ -99,8 +99,11 @@ func Despachar(ctx context.Context, s *Servicos, p Pedido) (resp Resposta, conhe
 
 // chamarNFe trata os métodos próprios da NF-e.
 func chamarNFe(ctx context.Context, sv NFeServico, p Pedido) (Resposta, bool) {
-	if p.Metodo == "StatusServico" {
+	switch p.Metodo {
+	case "StatusServico":
 		return resposta(sv.StatusServico(ctx, p.Sessao)), true
+	case "ConsultarXML":
+		return resposta(sv.ConsultarXML(ctx, p.Sessao, p.Args.XML)), true
 	}
 	return Resposta{}, false
 }

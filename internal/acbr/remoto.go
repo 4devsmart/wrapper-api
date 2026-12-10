@@ -375,3 +375,7 @@ func (r remoto) EnviarEvento(ctx context.Context, t Sessao, ini string) (Result,
 func (r remoto) StatusServico(ctx context.Context, t Sessao) (Result, error) {
 	return r.chamar(ctx, "StatusServico", t, Args{})
 }
+
+func (r remoto) ConsultarXML(ctx context.Context, t Sessao, xml string) (Result, error) {
+	return r.chamar(ctx, "ConsultarXML", t, Args{XML: xml})
+}
