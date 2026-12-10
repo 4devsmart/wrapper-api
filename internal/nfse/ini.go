@@ -38,12 +38,24 @@ func nbs(s string) string {
 //
 // Seções/chaves seguem o modelo oficial do ACBr
 // (acbr.sourceforge.io/ACBrLib/ModeloNFSeINI-PadraoNacional.html).
-//
-//nolint:funlen // REFACTOR(item 9): quebrar por grupo do INI.
 func ToINI(p DPSPedido) string {
 	inf := p.InfDPS
 	var b iniBuilder
+	b.rpsPN(inf)
+	b.prestadorPN(inf.Prest)
+	b.tomador(inf.Toma)
+	b.intermediario(inf.Interm)
+	b.servicoPN(inf.Serv)
+	b.valoresPN(inf.Valores)
+	b.tributacao(inf.Valores)
+	b.ibscbs(inf.IBSCBS)
+	b.gruposDoServico(inf.Serv)
+	b.gruposDoDocumento(inf)
+	return b.String()
+}
 
+// rpsPN emite [IdentificacaoNFSe] e [IdentificacaoRps] do Padrão Nacional.
+func (b *iniBuilder) rpsPN(inf InfDPS) {
 	b.Secao("IdentificacaoNFSe")
 	b.KV("TipoXML", "RPS")
 
@@ -59,30 +71,43 @@ func ToINI(p DPSPedido) string {
 	// NaturezaOperacao (ABRASF): 1=tributação no município (default). Nacional ignora.
 	b.KV("NaturezaOperacao", "1")
 	b.identificacaoRps(inf)
+}
 
+// prestadorPN emite [Prestador] com o regime tributário do Padrão Nacional.
+func (b *iniBuilder) prestadorPN(p Prestador) {
 	b.Secao("Prestador")
-	b.pessoaCommon(inf.Prest.Pessoa)
-	b.pessoaPrestador(inf.Prest)
-	if rt := inf.Prest.RegTrib; rt != nil {
+	b.pessoaCommon(p.Pessoa)
+	b.pessoaPrestador(p)
+	if rt := p.RegTrib; rt != nil {
 		b.KV("opSimpNac", strconv.Itoa(cmp.Or(rt.OpSimpNac, 1)))
 		b.KVOpt("RegimeApuracaoSN", optInt(rt.RegApTribSN))
 		// regEspTrib é obrigatório no XSD (TCRegTrib): escrever sempre (0 = nenhum).
 		b.KV("Regime", strconv.Itoa(rt.RegEspTrib))
 	}
+}
 
-	if inf.Toma != nil {
-		b.Secao("Tomador")
-		b.pessoaCommon(inf.Toma.Pessoa)
-		b.pessoaTomador(*inf.Toma)
+// tomador emite [Tomador], quando há tomador identificado.
+func (b *iniBuilder) tomador(t *Tomador) {
+	if t == nil {
+		return
 	}
+	b.Secao("Tomador")
+	b.pessoaCommon(t.Pessoa)
+	b.pessoaTomador(*t)
+}
 
-	if inf.Interm != nil {
-		b.Secao("Intermediario")
-		b.pessoaCommon(inf.Interm.Pessoa)
-		b.pessoaIntermediario(*inf.Interm)
+// intermediario emite [Intermediario], quando há intermediário.
+func (b *iniBuilder) intermediario(i *Intermediario) {
+	if i == nil {
+		return
 	}
+	b.Secao("Intermediario")
+	b.pessoaCommon(i.Pessoa)
+	b.pessoaIntermediario(*i)
+}
 
-	s := inf.Serv
+// servicoPN emite [Servico] do Padrão Nacional.
+func (b *iniBuilder) servicoPN(s Servico) {
 	b.Secao("Servico")
 	b.KV("CodigoMunicipio", s.CMunPrestacao)
 	b.KV("ItemListaServico", s.CServ)
@@ -98,8 +123,10 @@ func ToINI(p DPSPedido) string {
 	b.KVOpt("xPais", s.XPais)
 	b.servicoProvedor(s)
 	b.complementosServico(s)
+}
 
-	v := inf.Valores
+// valoresPN emite [Valores] do Padrão Nacional.
+func (b *iniBuilder) valoresPN(v Valores) {
 	b.Secao("Valores")
 	b.KV("ValorServicos", inifmt.Money(v.VServ))
 	// IssRetido (ABRASF) é Sim/Não obrigatório; default 2 (não retido).
@@ -111,12 +138,6 @@ func ToINI(p DPSPedido) string {
 	b.KVOpt("ValorDeducoes", inifmt.MoneyOpt(v.VDeducoes))
 	b.KVOpt("AliquotaDeducoes", inifmt.MoneyOpt(v.PDeducoes))
 	b.valoresProvedor(v)
-
-	b.tributacao(v)
-	b.ibscbs(inf.IBSCBS)
-	b.gruposDoServico(s)
-	b.gruposDoDocumento(inf)
-	return b.String()
 }
 
 // servicoProvedor emite o resto da seção [Servico]: as chaves que a biblioteca
@@ -231,10 +252,25 @@ func (b *iniBuilder) gruposDoDocumento(inf InfDPS) {
 
 // gruposDoServico emite as seções de layout municipal que pendem do serviço:
 // deduções, quebra de impostos, locação de postes e exploração de rodovia.
-//
-//nolint:funlen // REFACTOR(item 9): quebrar por subgrupo do serviço.
 func (b *iniBuilder) gruposDoServico(s Servico) {
-	for i, d := range s.Deducoes {
+	b.deducoes(s.Deducoes)
+	b.impostos(s.Impostos)
+	b.locacao(s.Locacao)
+	b.documentosDeducao(s.DocsDeducao)
+	b.construcaoCivil(s.ConstrucaoCivil)
+	b.itens(s.Itens)
+	b.eventoServico(s.Evento)
+	b.rodoviaria(s.Rodoviaria)
+	// Sem lista de itens, o endereço de execução do serviço é o do item 1, que é
+	// o que o construtor deriva em [Itens001].
+	if len(s.Itens) == 0 {
+		b.enderecoServico(s.EnderecoServico, 1)
+	}
+}
+
+// deducoes emite [Deducoes], as deduções por documento referenciado.
+func (b *iniBuilder) deducoes(deducoes []Deducao) {
+	for i, d := range deducoes {
 		b.Secao("Deducoes" + inifmt.Seq3(i+1))
 		b.KV("ValorDeduzir", inifmt.Money(d.ValorDeduzir)) // âncora
 		b.KVOpt("TipoDeducao", d.TipoDeducao)
@@ -244,21 +280,33 @@ func (b *iniBuilder) gruposDoServico(s Servico) {
 		b.KVOpt("PercentualDeduzir", inifmt.MoneyOpt(d.PercentualDeduzir))
 		b.KVOpt("DeducaoPor", d.DeducaoPor)
 	}
-	for i, im := range s.Impostos {
+}
+
+// impostos emite [Impostos], a quebra de imposto do serviço.
+func (b *iniBuilder) impostos(impostos []Imposto) {
+	for i, im := range impostos {
 		b.Secao("Impostos" + inifmt.Seq3(i+1))
 		b.KV("Valor", inifmt.Money(im.Valor)) // âncora
 		b.KVIntOpt("Codigo", im.Codigo)
 		b.KVOpt("Descricao", im.Descricao)
 		b.KVOpt("Aliquota", inifmt.MoneyOpt(im.Aliquota))
 	}
-	if l := s.Locacao; l != nil {
+}
+
+// locacao emite [LocacaoSubLocacao], a locação e sublocação de postes e dutos.
+func (b *iniBuilder) locacao(l *Locacao) {
+	if l != nil {
 		b.Secao("LocacaoSubLocacao")
 		b.KVOpt("categ", l.Categ)
 		b.KVOpt("objeto", l.Objeto)
 		b.KVOpt("extensao", inifmt.MoneyOpt(l.Extensao))
 		b.KVIntOpt("nPostes", l.NPostes)
 	}
-	for i, d := range s.DocsDeducao {
+}
+
+// documentosDeducao emite [DocumentosDeducaoReducao] e o [Fornecedor] de cada documento.
+func (b *iniBuilder) documentosDeducao(docs []DocDeducaoReducao) {
+	for i, d := range docs {
 		idx := inifmt.Seq4(i + 1)
 		b.Secao("DocumentosDeducaoReducao" + idx)
 		b.KV("dtEmiDoc", inifmt.DataBR(d.DtEmiDoc, b.Local())) // âncora
@@ -297,7 +345,11 @@ func (b *iniBuilder) gruposDoServico(s Servico) {
 			b.KVOpt("Email", f.Email)
 		}
 	}
-	if o := s.ConstrucaoCivil; o != nil {
+}
+
+// construcaoCivil emite [ConstrucaoCivil], a obra a que o serviço se refere.
+func (b *iniBuilder) construcaoCivil(o *ConstrucaoCivil) {
+	if o != nil {
 		// O endereço da obra vai achatado nesta mesma seção, e não numa própria.
 		b.Secao("ConstrucaoCivil")
 		b.KVOpt("CodigoObra", o.CodigoObra)
@@ -320,122 +372,146 @@ func (b *iniBuilder) gruposDoServico(s Servico) {
 		b.KVOpt("xMunicipio", o.XMunicipio)
 		b.KVOpt("UF", o.UF)
 	}
-	for i, it := range s.Itens {
+}
+
+// itens emite [Itens] e o [EnderecoServico] de cada item.
+func (b *iniBuilder) itens(itens []ItemServico) {
+	for i, it := range itens {
 		idx := inifmt.Seq3(i + 1)
 		b.Secao("Itens" + idx)
-		b.KV("Descricao", it.Descricao) // âncora: a lib para no primeiro índice sem ela
-		b.KVOpt("ItemListaServico", it.ItemListaServico)
-		b.KVOpt("xItemListaServico", it.XItemListaServico)
-		b.KVOpt("CodServico", it.CodServico)
-		b.KVOpt("codLCServico", it.CodLCServico)
-		// A lib lê CodigoCnae com idCnae de segunda opção: mandamos os dois.
-		b.KVOpt("CodigoCnae", it.CodigoCnae)
-		b.KVOpt("idCnae", it.CodigoCnae)
-		b.KVOpt("CodigoTributacaoMunicipio", it.CodigoTributacaoMunicipio)
-		b.KVOpt("xCodigoTributacaoMunicipio", it.XCodigoTribMun)
-		b.KVOpt("CodigoServicoNacional", it.CodigoServicoNacional)
-		b.KVOpt("CodigoTributacaoNacional", it.CodigoTributacaoNacional)
-		b.KVOpt("CodigoNBS", it.CodigoNBS)
-		b.KVOpt("xNBS", it.XNBS)
-		b.KVOpt("CodigoInterContr", it.CodigoInterContr)
-		b.KVOpt("CodCNO", it.CodCNO)
-		b.KVOpt("CFPS", it.CFPS)
-		b.KVOpt("cClassTrib", it.CClassTrib)
-		b.KVOpt("INDOP", it.INDOP)
-		b.KVOpt("InfAdicional", it.InfAdicional)
-		b.KVOpt("NumeroProcesso", it.NumeroProcesso)
-		b.KVOpt("IdentifNaoExigibilidade", it.IdentifNaoExigib)
-		b.KVOpt("TipoLancamento", it.TipoLancamento)
-		b.KVOpt("Operacao", it.Operacao)
-		b.KVOpt("Tributacao", it.Tributacao)
-		b.KVOpt("LocalPrestacao", it.LocalPrestacao)
-		b.KVOpt("xFormaPagamento", it.XFormaPagamento)
-		b.KVOpt("FonteCargaTributaria", it.FonteCargaTrib)
-		b.KVOpt("xJustDeducao", it.XJustDeducao)
-		b.KVOpt("DescricaoOutrasRetencoes", it.DescricaoOutrasRet)
-		b.KVOpt("Unidade", it.Unidade)
-		b.KVOpt("TipoUnidade", it.TipoUnidade)
-		b.KVOpt("xMunicipioIncidencia", it.XMunicipioIncidencia)
-		// Mesma dupla de nomes para o município da prestação do item.
-		b.KVOpt("CodigoMunicipio", it.CodigoMunicipio)
-		b.KVOpt("CodMunPrestacao", it.CodigoMunicipio)
-		b.KVIntOpt("MunicipioIncidencia", it.MunicipioIncidencia)
-		b.KVIntOpt("CodigoPais", it.CodigoPais)
-		b.KVIntOpt("ExigibilidadeISS", it.ExigibilidadeISS)
-		b.KVIntOpt("ResponsavelRetencao", it.RespRetencao)
-		b.KVIntOpt("SituacaoTributaria", it.SituacaoTributaria)
-		b.KVIntOpt("ISSRetido", it.ISSRetido)
-		b.KVIntOpt("Tributavel", it.Tributavel)
-		b.KVIntOpt("TribMunPrestador", it.TribMunPrestador)
-		if v := it.PrestadoViasPublic; v != nil {
-			b.KV("PrestadoEmViasPublicas", map[bool]string{true: "1", false: "0"}[*v])
-		}
-		b.KVOpt("Quantidade", inifmt.MoneyOpt(it.Quantidade))
-		b.KVOpt("ValorUnitario", inifmt.MoneyOpt(it.ValorUnitario))
-		// ValorTotal tem ValorServicos de segunda opção, e ValorRecebido tem
-		// ValorTotalRecebido: os dois nomes vão, como o par CNPJCPF/CNPJ.
-		b.KVOpt("ValorTotal", inifmt.MoneyOpt(it.ValorTotal))
-		b.KVOpt("ValorServicos", inifmt.MoneyOpt(cmp.Or(it.ValorServicos, it.ValorTotal)))
-		b.KVOpt("ValorRecebido", inifmt.MoneyOpt(it.ValorRecebido))
-		b.KVOpt("ValorTotalRecebido", inifmt.MoneyOpt(it.ValorRecebido))
-		b.KVOpt("QtdeDiaria", inifmt.MoneyOpt(it.QtdeDiaria))
-		b.KVOpt("ValorTaxaTurismo", inifmt.MoneyOpt(it.ValorTaxaTurismo))
-		b.KVOpt("AliquotaDeducoes", inifmt.MoneyOpt(it.AliquotaDeducoes))
-		b.KVOpt("ValorDeducoes", inifmt.MoneyOpt(it.ValorDeducoes))
-		b.KVOpt("AliqReducao", inifmt.MoneyOpt(it.AliqReducao))
-		b.KVOpt("ValorReducao", inifmt.MoneyOpt(it.ValorReducao))
-		b.KVOpt("Aliquota", inifmt.MoneyOpt(it.Aliquota))
-		b.KVOpt("AliquotaSN", inifmt.MoneyOpt(it.AliquotaSN))
-		b.KVOpt("BaseCalculo", inifmt.MoneyOpt(it.BaseCalculo))
-		b.KVOpt("ValorISS", inifmt.MoneyOpt(it.ValorISS))
-		b.KVOpt("ValorISSRetido", inifmt.MoneyOpt(it.ValorISSRetido))
-		b.KVOpt("AliqISSST", inifmt.MoneyOpt(it.AliqISSST))
-		b.KVOpt("ValorISSST", inifmt.MoneyOpt(it.ValorISSST))
-		b.KVOpt("ValorTributavel", inifmt.MoneyOpt(it.ValorTributavel))
-		b.KVOpt("DescontoIncondicionado", inifmt.MoneyOpt(it.DescontoIncondicionado))
-		b.KVOpt("DescontoCondicionado", inifmt.MoneyOpt(it.DescontoCondicionado))
-		b.KVOpt("OutrosDescontos", inifmt.MoneyOpt(it.OutrosDescontos))
-		b.KVOpt("OutrasRetencoes", inifmt.MoneyOpt(it.OutrasRetencoes))
-		b.KVOpt("ValorOutrasRetencoes", inifmt.MoneyOpt(it.OutrasRetencoes))
-		b.KVOpt("RetencoesFederais", inifmt.MoneyOpt(it.RetencoesFederais))
-		b.KVOpt("IrrfIndenizacao", inifmt.MoneyOpt(it.IrrfIndenizacao))
-		b.KVOpt("ValorBCCSLL", inifmt.MoneyOpt(it.ValorBCCSLL))
-		b.KVOpt("AliqRetCSLL", inifmt.MoneyOpt(it.AliqRetCSLL))
-		b.KVIntOpt("RetidoCSLL", it.RetidoCSLL)
-		b.KVOpt("ValorCSLL", inifmt.MoneyOpt(it.ValorCSLL))
-		b.KVOpt("ValorBCPIS", inifmt.MoneyOpt(it.ValorBCPIS))
-		b.KVOpt("AliqRetPIS", inifmt.MoneyOpt(it.AliqRetPIS))
-		b.KVIntOpt("RetidoPIS", it.RetidoPIS)
-		b.KVOpt("ValorPIS", inifmt.MoneyOpt(it.ValorPIS))
-		b.KVOpt("ValorBCCOFINS", inifmt.MoneyOpt(it.ValorBCCOFINS))
-		b.KVOpt("AliqRetCOFINS", inifmt.MoneyOpt(it.AliqRetCOFINS))
-		b.KVIntOpt("RetidoCOFINS", it.RetidoCOFINS)
-		b.KVOpt("ValorCOFINS", inifmt.MoneyOpt(it.ValorCOFINS))
-		b.KVOpt("ValorBCINSS", inifmt.MoneyOpt(it.ValorBCINSS))
-		b.KVOpt("AliqRetINSS", inifmt.MoneyOpt(it.AliqRetINSS))
-		b.KVIntOpt("RetidoINSS", it.RetidoINSS)
-		b.KVOpt("ValorINSS", inifmt.MoneyOpt(it.ValorINSS))
-		b.KVOpt("ValorBCRetIRRF", inifmt.MoneyOpt(it.ValorBCRetIRRF))
-		b.KVOpt("AliqRetIRRF", inifmt.MoneyOpt(it.AliqRetIRRF))
-		b.KVIntOpt("RetidoIRRF", it.RetidoIRRF)
-		b.KVOpt("ValorIRRF", inifmt.MoneyOpt(it.ValorIRRF))
-		b.KVOpt("ValorBCCPP", inifmt.MoneyOpt(it.ValorBCCPP))
-		b.KVOpt("AliqRetCPP", inifmt.MoneyOpt(it.AliqRetCPP))
-		b.KVIntOpt("RetidoCPP", it.RetidoCPP)
-		b.KVOpt("ValorCPP", inifmt.MoneyOpt(it.ValorCPP))
-		b.KVOpt("ValorIPI", inifmt.MoneyOpt(it.ValorIPI))
-		b.KVOpt("ValorLiquidoNfse", inifmt.MoneyOpt(it.ValorLiquidoNfse))
-		b.KVOpt("ValorRepasse", inifmt.MoneyOpt(it.ValorRepasse))
-		b.KVOpt("ValorInicialCobrado", inifmt.MoneyOpt(it.ValorInicialCobrado))
-		b.KVOpt("ValorFinalCobrado", inifmt.MoneyOpt(it.ValorFinalCobrado))
-		b.KVOpt("PercentualCargaTributaria", inifmt.MoneyOpt(it.PercCargaTrib))
-		b.KVOpt("ValorCargaTributaria", inifmt.MoneyOpt(it.ValorCargaTrib))
-		b.KVOpt("TotalAproxTribServ", inifmt.MoneyOpt(it.TotalAproxTribServ))
-		b.KVOpt("AliqIBS", inifmt.MoneyOpt(it.AliqIBS))
-		b.KVOpt("AliqCBS", inifmt.MoneyOpt(it.AliqCBS))
+		b.itemIdentificacao(it)
+		b.itemValores(it)
+		b.itemTributos(it)
 		b.enderecoServico(it.EnderecoServico, i+1)
 	}
-	if e := s.Evento; e != nil {
+}
+
+// itemIdentificacao emite o que identifica o item: descrição, códigos de
+// serviço e de tributação, e os indicadores de exigibilidade e retenção.
+func (b *iniBuilder) itemIdentificacao(it ItemServico) {
+	b.KV("Descricao", it.Descricao) // âncora: a lib para no primeiro índice sem ela
+	b.KVOpt("ItemListaServico", it.ItemListaServico)
+	b.KVOpt("xItemListaServico", it.XItemListaServico)
+	b.KVOpt("CodServico", it.CodServico)
+	b.KVOpt("codLCServico", it.CodLCServico)
+	// A lib lê CodigoCnae com idCnae de segunda opção: mandamos os dois.
+	b.KVOpt("CodigoCnae", it.CodigoCnae)
+	b.KVOpt("idCnae", it.CodigoCnae)
+	b.KVOpt("CodigoTributacaoMunicipio", it.CodigoTributacaoMunicipio)
+	b.KVOpt("xCodigoTributacaoMunicipio", it.XCodigoTribMun)
+	b.KVOpt("CodigoServicoNacional", it.CodigoServicoNacional)
+	b.KVOpt("CodigoTributacaoNacional", it.CodigoTributacaoNacional)
+	b.KVOpt("CodigoNBS", it.CodigoNBS)
+	b.KVOpt("xNBS", it.XNBS)
+	b.KVOpt("CodigoInterContr", it.CodigoInterContr)
+	b.KVOpt("CodCNO", it.CodCNO)
+	b.KVOpt("CFPS", it.CFPS)
+	b.KVOpt("cClassTrib", it.CClassTrib)
+	b.KVOpt("INDOP", it.INDOP)
+	b.KVOpt("InfAdicional", it.InfAdicional)
+	b.KVOpt("NumeroProcesso", it.NumeroProcesso)
+	b.KVOpt("IdentifNaoExigibilidade", it.IdentifNaoExigib)
+	b.KVOpt("TipoLancamento", it.TipoLancamento)
+	b.KVOpt("Operacao", it.Operacao)
+	b.KVOpt("Tributacao", it.Tributacao)
+	b.KVOpt("LocalPrestacao", it.LocalPrestacao)
+	b.KVOpt("xFormaPagamento", it.XFormaPagamento)
+	b.KVOpt("FonteCargaTributaria", it.FonteCargaTrib)
+	b.KVOpt("xJustDeducao", it.XJustDeducao)
+	b.KVOpt("DescricaoOutrasRetencoes", it.DescricaoOutrasRet)
+	b.KVOpt("Unidade", it.Unidade)
+	b.KVOpt("TipoUnidade", it.TipoUnidade)
+	b.KVOpt("xMunicipioIncidencia", it.XMunicipioIncidencia)
+	// Mesma dupla de nomes para o município da prestação do item.
+	b.KVOpt("CodigoMunicipio", it.CodigoMunicipio)
+	b.KVOpt("CodMunPrestacao", it.CodigoMunicipio)
+	b.KVIntOpt("MunicipioIncidencia", it.MunicipioIncidencia)
+	b.KVIntOpt("CodigoPais", it.CodigoPais)
+	b.KVIntOpt("ExigibilidadeISS", it.ExigibilidadeISS)
+	b.KVIntOpt("ResponsavelRetencao", it.RespRetencao)
+	b.KVIntOpt("SituacaoTributaria", it.SituacaoTributaria)
+	b.KVIntOpt("ISSRetido", it.ISSRetido)
+	b.KVIntOpt("Tributavel", it.Tributavel)
+	b.KVIntOpt("TribMunPrestador", it.TribMunPrestador)
+	if v := it.PrestadoViasPublic; v != nil {
+		b.KV("PrestadoEmViasPublicas", map[bool]string{true: "1", false: "0"}[*v])
+	}
+}
+
+// itemValores emite quantidade, preço, descontos e a base do ISS do item.
+func (b *iniBuilder) itemValores(it ItemServico) {
+	b.KVOpt("Quantidade", inifmt.MoneyOpt(it.Quantidade))
+	b.KVOpt("ValorUnitario", inifmt.MoneyOpt(it.ValorUnitario))
+	// ValorTotal tem ValorServicos de segunda opção, e ValorRecebido tem
+	// ValorTotalRecebido: os dois nomes vão, como o par CNPJCPF/CNPJ.
+	b.KVOpt("ValorTotal", inifmt.MoneyOpt(it.ValorTotal))
+	b.KVOpt("ValorServicos", inifmt.MoneyOpt(cmp.Or(it.ValorServicos, it.ValorTotal)))
+	b.KVOpt("ValorRecebido", inifmt.MoneyOpt(it.ValorRecebido))
+	b.KVOpt("ValorTotalRecebido", inifmt.MoneyOpt(it.ValorRecebido))
+	b.KVOpt("QtdeDiaria", inifmt.MoneyOpt(it.QtdeDiaria))
+	b.KVOpt("ValorTaxaTurismo", inifmt.MoneyOpt(it.ValorTaxaTurismo))
+	b.KVOpt("AliquotaDeducoes", inifmt.MoneyOpt(it.AliquotaDeducoes))
+	b.KVOpt("ValorDeducoes", inifmt.MoneyOpt(it.ValorDeducoes))
+	b.KVOpt("AliqReducao", inifmt.MoneyOpt(it.AliqReducao))
+	b.KVOpt("ValorReducao", inifmt.MoneyOpt(it.ValorReducao))
+	b.KVOpt("Aliquota", inifmt.MoneyOpt(it.Aliquota))
+	b.KVOpt("AliquotaSN", inifmt.MoneyOpt(it.AliquotaSN))
+	b.KVOpt("BaseCalculo", inifmt.MoneyOpt(it.BaseCalculo))
+	b.KVOpt("ValorISS", inifmt.MoneyOpt(it.ValorISS))
+	b.KVOpt("ValorISSRetido", inifmt.MoneyOpt(it.ValorISSRetido))
+	b.KVOpt("AliqISSST", inifmt.MoneyOpt(it.AliqISSST))
+	b.KVOpt("ValorISSST", inifmt.MoneyOpt(it.ValorISSST))
+	b.KVOpt("ValorTributavel", inifmt.MoneyOpt(it.ValorTributavel))
+	b.KVOpt("DescontoIncondicionado", inifmt.MoneyOpt(it.DescontoIncondicionado))
+	b.KVOpt("DescontoCondicionado", inifmt.MoneyOpt(it.DescontoCondicionado))
+	b.KVOpt("OutrosDescontos", inifmt.MoneyOpt(it.OutrosDescontos))
+	b.KVOpt("OutrasRetencoes", inifmt.MoneyOpt(it.OutrasRetencoes))
+	b.KVOpt("ValorOutrasRetencoes", inifmt.MoneyOpt(it.OutrasRetencoes))
+}
+
+// itemTributos emite as retenções federais e os tributos aproximados do item.
+func (b *iniBuilder) itemTributos(it ItemServico) {
+	b.KVOpt("RetencoesFederais", inifmt.MoneyOpt(it.RetencoesFederais))
+	b.KVOpt("IrrfIndenizacao", inifmt.MoneyOpt(it.IrrfIndenizacao))
+	b.KVOpt("ValorBCCSLL", inifmt.MoneyOpt(it.ValorBCCSLL))
+	b.KVOpt("AliqRetCSLL", inifmt.MoneyOpt(it.AliqRetCSLL))
+	b.KVIntOpt("RetidoCSLL", it.RetidoCSLL)
+	b.KVOpt("ValorCSLL", inifmt.MoneyOpt(it.ValorCSLL))
+	b.KVOpt("ValorBCPIS", inifmt.MoneyOpt(it.ValorBCPIS))
+	b.KVOpt("AliqRetPIS", inifmt.MoneyOpt(it.AliqRetPIS))
+	b.KVIntOpt("RetidoPIS", it.RetidoPIS)
+	b.KVOpt("ValorPIS", inifmt.MoneyOpt(it.ValorPIS))
+	b.KVOpt("ValorBCCOFINS", inifmt.MoneyOpt(it.ValorBCCOFINS))
+	b.KVOpt("AliqRetCOFINS", inifmt.MoneyOpt(it.AliqRetCOFINS))
+	b.KVIntOpt("RetidoCOFINS", it.RetidoCOFINS)
+	b.KVOpt("ValorCOFINS", inifmt.MoneyOpt(it.ValorCOFINS))
+	b.KVOpt("ValorBCINSS", inifmt.MoneyOpt(it.ValorBCINSS))
+	b.KVOpt("AliqRetINSS", inifmt.MoneyOpt(it.AliqRetINSS))
+	b.KVIntOpt("RetidoINSS", it.RetidoINSS)
+	b.KVOpt("ValorINSS", inifmt.MoneyOpt(it.ValorINSS))
+	b.KVOpt("ValorBCRetIRRF", inifmt.MoneyOpt(it.ValorBCRetIRRF))
+	b.KVOpt("AliqRetIRRF", inifmt.MoneyOpt(it.AliqRetIRRF))
+	b.KVIntOpt("RetidoIRRF", it.RetidoIRRF)
+	b.KVOpt("ValorIRRF", inifmt.MoneyOpt(it.ValorIRRF))
+	b.KVOpt("ValorBCCPP", inifmt.MoneyOpt(it.ValorBCCPP))
+	b.KVOpt("AliqRetCPP", inifmt.MoneyOpt(it.AliqRetCPP))
+	b.KVIntOpt("RetidoCPP", it.RetidoCPP)
+	b.KVOpt("ValorCPP", inifmt.MoneyOpt(it.ValorCPP))
+	b.KVOpt("ValorIPI", inifmt.MoneyOpt(it.ValorIPI))
+	b.KVOpt("ValorLiquidoNfse", inifmt.MoneyOpt(it.ValorLiquidoNfse))
+	b.KVOpt("ValorRepasse", inifmt.MoneyOpt(it.ValorRepasse))
+	b.KVOpt("ValorInicialCobrado", inifmt.MoneyOpt(it.ValorInicialCobrado))
+	b.KVOpt("ValorFinalCobrado", inifmt.MoneyOpt(it.ValorFinalCobrado))
+	b.KVOpt("PercentualCargaTributaria", inifmt.MoneyOpt(it.PercCargaTrib))
+	b.KVOpt("ValorCargaTributaria", inifmt.MoneyOpt(it.ValorCargaTrib))
+	b.KVOpt("TotalAproxTribServ", inifmt.MoneyOpt(it.TotalAproxTribServ))
+	b.KVOpt("AliqIBS", inifmt.MoneyOpt(it.AliqIBS))
+	b.KVOpt("AliqCBS", inifmt.MoneyOpt(it.AliqCBS))
+}
+
+// eventoServico emite [Evento], a atividade de evento a que o serviço se refere.
+func (b *iniBuilder) eventoServico(e *EventoServico) {
+	if e != nil {
 		b.Secao("Evento")
 		// RazaoSocial é a grafia principal e xNome é o fallback que o leitor
 		// aceita. Vão as duas, como nos outros pares do INI.
@@ -454,7 +530,11 @@ func (b *iniBuilder) gruposDoServico(s Servico) {
 		b.KVOpt("Complemento", e.Complemento)
 		b.KVOpt("Bairro", e.Bairro)
 	}
-	if r := s.Rodoviaria; r != nil {
+}
+
+// rodoviaria emite [Rodoviaria], a exploração de rodovia.
+func (b *iniBuilder) rodoviaria(r *Rodoviaria) {
+	if r != nil {
 		b.Secao("Rodoviaria")
 		b.KVOpt("categVeic", r.CategVeic)
 		b.KVIntOpt("nEixos", r.NEixos)
@@ -463,11 +543,6 @@ func (b *iniBuilder) gruposDoServico(s Servico) {
 		b.KVOpt("placa", r.Placa)
 		b.KVOpt("codAcessoPed", r.CodAcessoPed)
 		b.KVOpt("codContrato", r.CodContrato)
-	}
-	// Sem lista de itens, o endereço de execução do serviço é o do item 1, que é
-	// o que o construtor deriva em [Itens001].
-	if len(s.Itens) == 0 {
-		b.enderecoServico(s.EnderecoServico, 1)
 	}
 }
 
@@ -682,8 +757,6 @@ func (b *iniBuilder) tributacao(v Valores) {
 
 // ibscbs emite o grupo da Reforma Tributária: [IBSCBSDPS] + [gIBSCBS] +
 // [gTribRegular] + [gDif]. Ver LerINIIBSCBS do ACBrNFSeX.
-//
-//nolint:funlen,gocyclo,nestif // REFACTOR(item 9): um método por seção do IBS/CBS.
 func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 	if g == nil {
 		return
@@ -707,7 +780,17 @@ func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 	b.KVOpt("ConsumoPessoal", g.ConsumoPessoal)
 	b.KVOpt("IndOpeOne", g.IndOpeOne)
 	b.KVOpt("IdLocalIncidencia", g.IDLocalIncidencia)
-	if d := g.Dest; d != nil {
+	b.destinatarioIBS(g.Dest)
+	b.imovelIBS(g.Imovel)
+	b.referenciasNFSe(g.GRefNFSe)
+	b.documentosReeRep(g.Documentos)
+	b.grupoIBSCBS(g.GIBSCBS)
+	b.ladoNFSe(g.NFSe)
+}
+
+// destinatarioIBS emite [Destinatario], o destinatário da operação.
+func (b *iniBuilder) destinatarioIBS(d *DestIBS) {
+	if d != nil {
 		b.Secao("Destinatario")
 		b.KVOpt("CNPJCPF", fiscal.Primeiro(d.CNPJ, d.CPF))
 		b.KVOpt("NIF", d.NIF)
@@ -729,7 +812,11 @@ func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 		b.KVOpt("cNaoNIF", d.CNaoNIF)
 		b.KVOpt("TipoServico", d.TipoServico)
 	}
-	if m := g.Imovel; m != nil {
+}
+
+// imovelIBS emite [Imovel], o imóvel a que a operação se refere.
+func (b *iniBuilder) imovelIBS(m *ImovelIBS) {
+	if m != nil {
 		b.Secao("Imovel")
 		b.KVOpt("inscImobFisc", m.InscImobFisc)
 		b.KVOpt("cCIB", m.CCIB)
@@ -745,14 +832,22 @@ func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 		b.KVOpt("xEstProvReg", m.XEstProvReg)
 		b.KVOpt("cPais", m.CPais)
 	}
+}
+
+// referenciasNFSe emite [gRefNFSeNN], as chaves das NFS-e referenciadas.
+func (b *iniBuilder) referenciasNFSe(refs []string) {
 	// [gRefNFSeNN]: as NFS-e que este documento referencia. A seção é indexada
 	// com DOIS dígitos, e refNFSe é a chave-âncora: sem ela o leitor para no
 	// índice e as seguintes somem em silêncio.
-	for i, ref := range g.GRefNFSe {
+	for i, ref := range refs {
 		b.Secao("gRefNFSe" + inifmt.Seq2(i+1))
 		b.KV("refNFSe", ref)
 	}
-	for i, d := range g.Documentos {
+}
+
+// documentosReeRep emite [DocumentosNNNN], os documentos de reembolso, repasse ou ressarcimento.
+func (b *iniBuilder) documentosReeRep(docs []DocReeRep) {
+	for i, d := range docs {
 		b.Secao("Documentos" + inifmt.Seq4(i+1))
 		// tipoChaveDFe é lido sempre e estoura no vazio (1=NFSe,2=NFe,3=CTe,
 		// 4=Outro) → default "4" (Outro) quando o consumidor não informa.
@@ -777,7 +872,11 @@ func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 		b.KVOpt("xTpReeRepRes", d.XTpReeRepRes)
 		b.KVOpt("vlrReeRepRes", inifmt.MoneyOpt(d.VlrReeRepRes))
 	}
-	if c := g.GIBSCBS; c != nil {
+}
+
+// grupoIBSCBS emite [gIBSCBS] e, dentro dele, [gTribRegular] e [gDif].
+func (b *iniBuilder) grupoIBSCBS(c *GIBSCBSDPS) {
+	if c != nil {
 		b.Secao("gIBSCBS")
 		b.KV("CST", c.CST)
 		b.KVOpt("cClassTrib", c.CClassTrib)
@@ -794,12 +893,15 @@ func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 			b.KVOpt("pDifCBS", inifmt.MoneyOpt(d.PDifCBS))
 		}
 	}
+}
 
+// ladoNFSe emite o lado da NFS-e do grupo: [IBSCBSNFSE], [IBSCBSValoresNFSE] e [TotCIBS].
+func (b *iniBuilder) ladoNFSe(n *IBSCBSNFSe) {
 	// [IBSCBSNFSE] e [IBSCBSValoresNFSE] são o lado da NFS-e do grupo, e parte
 	// dos gravadores municipais os escreve DENTRO do RPS: o GISS 2.04 tira daqui
 	// cLocalidadeIncid, pRedutor e vBC, e sem eles a nota sai com
 	// <cLocalidadeIncid>0000000</cLocalidadeIncid>.
-	if n := g.NFSe; n != nil {
+	if n != nil {
 		b.Secao("IBSCBSNFSE")
 		b.KVOpt("cLocalidadeIncid", n.CLocalidadeIncid)
 		b.KVOpt("xLocalidadeIncid", n.XLocalidadeIncid)
@@ -818,48 +920,53 @@ func (b *iniBuilder) ibscbs(g *IBSCBSDPS) {
 			b.KVOpt("pRedAliqCBS", inifmt.MoneyOpt(v.PRedAliqCBS))
 			b.KVOpt("pAliqEfetCBS", inifmt.MoneyOpt(v.PAliqEfetCBS))
 		}
-		// Os totais consolidados. O leitor só entra em [gTribRegularNFSe],
-		// [gTribCompraGov], [TotgIBS] e [TotgCBS] se [TotCIBS] existir, e por
-		// isso as quatro saem de dentro dela: escritas soltas, seriam lidas por
-		// ninguém.
-		if t := n.TotCIBS; t != nil {
-			b.Secao("TotCIBS")
-			b.KVOpt("vTotNF", inifmt.MoneyOpt(t.VTotNF))
-			if r := t.TribRegular; r != nil {
-				b.Secao("gTribRegularNFSe")
-				b.KVOpt("pAliqEfeRegIBSUF", inifmt.MoneyOpt(r.PAliqEfeRegIBSUF))
-				b.KVOpt("vTribRegIBSUF", inifmt.MoneyOpt(r.VTribRegIBSUF))
-				b.KVOpt("pAliqEfeRegIBSMun", inifmt.MoneyOpt(r.PAliqEfeRegIBSMun))
-				b.KVOpt("vTribRegIBSMun", inifmt.MoneyOpt(r.VTribRegIBSMun))
-				b.KVOpt("pAliqEfeRegCBS", inifmt.MoneyOpt(r.PAliqEfeRegCBS))
-				b.KVOpt("vTribRegCBS", inifmt.MoneyOpt(r.VTribRegCBS))
-			}
-			if c := t.CompraGov; c != nil {
-				b.Secao("gTribCompraGov")
-				b.KVOpt("pIBSUF", inifmt.MoneyOpt(c.PIBSUF))
-				b.KVOpt("vIBSUF", inifmt.MoneyOpt(c.VIBSUF))
-				b.KVOpt("pIBSMun", inifmt.MoneyOpt(c.PIBSMun))
-				b.KVOpt("vIBSMun", inifmt.MoneyOpt(c.VIBSMun))
-				b.KVOpt("pCBS", inifmt.MoneyOpt(c.PCBS))
-				b.KVOpt("vCBS", inifmt.MoneyOpt(c.VCBS))
-			}
-			if i := t.IBS; i != nil {
-				b.Secao("TotgIBS")
-				b.KVOpt("vIBSTot", inifmt.MoneyOpt(i.VIBSTot))
-				b.KVOpt("pCredPresIBS", inifmt.MoneyOpt(i.PCredPresIBS))
-				b.KVOpt("vCredPresIBS", inifmt.MoneyOpt(i.VCredPresIBS))
-				b.KVOpt("vDifUF", inifmt.MoneyOpt(i.VDifUF))
-				b.KVOpt("vIBSUF", inifmt.MoneyOpt(i.VIBSUF))
-				b.KVOpt("vDifMun", inifmt.MoneyOpt(i.VDifMun))
-				b.KVOpt("vIBSMun", inifmt.MoneyOpt(i.VIBSMun))
-			}
-			if c := t.CBS; c != nil {
-				b.Secao("TotgCBS")
-				b.KVOpt("vDifCBS", inifmt.MoneyOpt(c.VDifCBS))
-				b.KVOpt("vCBS", inifmt.MoneyOpt(c.VCBS))
-				b.KVOpt("pCredPresCBS", inifmt.MoneyOpt(c.PCredPresCBS))
-				b.KVOpt("vCredPresCBS", inifmt.MoneyOpt(c.VCredPresCBS))
-			}
+		b.totCIBS(n.TotCIBS)
+	}
+}
+
+// totCIBS emite [TotCIBS] e as quatro seções que o leitor só procura dentro dela.
+func (b *iniBuilder) totCIBS(t *TotCIBS) {
+	// Os totais consolidados. O leitor só entra em [gTribRegularNFSe],
+	// [gTribCompraGov], [TotgIBS] e [TotgCBS] se [TotCIBS] existir, e por
+	// isso as quatro saem de dentro dela: escritas soltas, seriam lidas por
+	// ninguém.
+	if t != nil {
+		b.Secao("TotCIBS")
+		b.KVOpt("vTotNF", inifmt.MoneyOpt(t.VTotNF))
+		if r := t.TribRegular; r != nil {
+			b.Secao("gTribRegularNFSe")
+			b.KVOpt("pAliqEfeRegIBSUF", inifmt.MoneyOpt(r.PAliqEfeRegIBSUF))
+			b.KVOpt("vTribRegIBSUF", inifmt.MoneyOpt(r.VTribRegIBSUF))
+			b.KVOpt("pAliqEfeRegIBSMun", inifmt.MoneyOpt(r.PAliqEfeRegIBSMun))
+			b.KVOpt("vTribRegIBSMun", inifmt.MoneyOpt(r.VTribRegIBSMun))
+			b.KVOpt("pAliqEfeRegCBS", inifmt.MoneyOpt(r.PAliqEfeRegCBS))
+			b.KVOpt("vTribRegCBS", inifmt.MoneyOpt(r.VTribRegCBS))
+		}
+		if c := t.CompraGov; c != nil {
+			b.Secao("gTribCompraGov")
+			b.KVOpt("pIBSUF", inifmt.MoneyOpt(c.PIBSUF))
+			b.KVOpt("vIBSUF", inifmt.MoneyOpt(c.VIBSUF))
+			b.KVOpt("pIBSMun", inifmt.MoneyOpt(c.PIBSMun))
+			b.KVOpt("vIBSMun", inifmt.MoneyOpt(c.VIBSMun))
+			b.KVOpt("pCBS", inifmt.MoneyOpt(c.PCBS))
+			b.KVOpt("vCBS", inifmt.MoneyOpt(c.VCBS))
+		}
+		if i := t.IBS; i != nil {
+			b.Secao("TotgIBS")
+			b.KVOpt("vIBSTot", inifmt.MoneyOpt(i.VIBSTot))
+			b.KVOpt("pCredPresIBS", inifmt.MoneyOpt(i.PCredPresIBS))
+			b.KVOpt("vCredPresIBS", inifmt.MoneyOpt(i.VCredPresIBS))
+			b.KVOpt("vDifUF", inifmt.MoneyOpt(i.VDifUF))
+			b.KVOpt("vIBSUF", inifmt.MoneyOpt(i.VIBSUF))
+			b.KVOpt("vDifMun", inifmt.MoneyOpt(i.VDifMun))
+			b.KVOpt("vIBSMun", inifmt.MoneyOpt(i.VIBSMun))
+		}
+		if c := t.CBS; c != nil {
+			b.Secao("TotgCBS")
+			b.KVOpt("vDifCBS", inifmt.MoneyOpt(c.VDifCBS))
+			b.KVOpt("vCBS", inifmt.MoneyOpt(c.VCBS))
+			b.KVOpt("pCredPresCBS", inifmt.MoneyOpt(c.PCredPresCBS))
+			b.KVOpt("vCredPresCBS", inifmt.MoneyOpt(c.VCredPresCBS))
 		}
 	}
 }

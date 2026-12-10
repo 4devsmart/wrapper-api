@@ -16,8 +16,6 @@ import (
 // Resposta que NÃO é INI vira um erro único com o texto cru. É o formato que a
 // lib usa quando falha antes de montar a resposta, e é por ali que chega o
 // "Serviço %s não implementado para este provedor" (ERR_NAO_IMP).
-//
-//nolint:gocyclo // REFACTOR(item 9): separar a leitura das seções de mensagem.
 func lerRespostaINI(resp string, campo func(secao, chave, valor string)) (erros, alertas []Mensagem) {
 	resp = strings.TrimSpace(resp)
 	if resp == "" {
@@ -27,20 +25,7 @@ func lerRespostaINI(resp string, campo func(secao, chave, valor string)) (erros,
 		return []Mensagem{{Descricao: resp}}, nil
 	}
 
-	var secao string
-	var msg Mensagem
-	flush := func() {
-		vazia := msg.Codigo == "" && msg.Descricao == ""
-		switch {
-		case vazia:
-		case strings.HasPrefix(secao, "Erro"):
-			erros = append(erros, msg)
-		case strings.HasPrefix(secao, "Alerta"):
-			alertas = append(alertas, msg)
-		}
-		msg = Mensagem{}
-	}
-
+	var m mensagens
 	sc := bufio.NewScanner(strings.NewReader(resp))
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
@@ -49,8 +34,7 @@ func lerRespostaINI(resp string, campo func(secao, chave, valor string)) (erros,
 			continue
 		}
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			flush()
-			secao = line[1 : len(line)-1]
+			m.abrir(line[1 : len(line)-1])
 			continue
 		}
 		key, val, ok := strings.Cut(line, "=")
@@ -58,18 +42,48 @@ func lerRespostaINI(resp string, campo func(secao, chave, valor string)) (erros,
 			continue
 		}
 		key, val = strings.TrimSpace(key), strings.TrimSpace(val)
-
-		if strings.HasPrefix(secao, "Erro") || strings.HasPrefix(secao, "Alerta") {
-			switch key {
-			case "Codigo":
-				msg.Codigo = val
-			case "Descricao":
-				msg.Descricao = val
-			}
+		if m.ehMensagem() {
+			m.campo(key, val)
 			continue
 		}
-		campo(secao, key, val)
+		campo(m.secao, key, val)
 	}
-	flush()
-	return erros, alertas
+	m.abrir("")
+	return m.erros, m.alertas
+}
+
+// mensagens acumula os blocos [ErroN] e [AlertaN] enquanto a resposta é lida.
+type mensagens struct {
+	secao          string // seção corrente
+	atual          Mensagem
+	erros, alertas []Mensagem
+}
+
+// abrir fecha a seção corrente, guardando a mensagem dela se houver uma, e
+// passa para a próxima.
+func (m *mensagens) abrir(proxima string) {
+	vazia := m.atual.Codigo == "" && m.atual.Descricao == ""
+	switch {
+	case vazia:
+	case strings.HasPrefix(m.secao, "Erro"):
+		m.erros = append(m.erros, m.atual)
+	case strings.HasPrefix(m.secao, "Alerta"):
+		m.alertas = append(m.alertas, m.atual)
+	}
+	m.atual, m.secao = Mensagem{}, proxima
+}
+
+// ehMensagem diz se a seção corrente é uma [ErroN] ou [AlertaN].
+func (m *mensagens) ehMensagem() bool {
+	return strings.HasPrefix(m.secao, "Erro") || strings.HasPrefix(m.secao, "Alerta")
+}
+
+// campo guarda uma chave da mensagem corrente; as outras são ignoradas.
+func (m *mensagens) campo(chave, valor string) {
+	switch chave {
+	case "Codigo":
+		m.atual.Codigo = valor
+	case "Descricao":
+		m.atual.Descricao = valor
+	}
 }

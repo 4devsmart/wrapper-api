@@ -30,12 +30,35 @@ import (
 // Mapeamento dos campos do contrato único: serv.itemListaServico (LC116) com
 // fallback para serv.cServ; serv.cTribMun → CodigoTributacaoMunicipio;
 // valores.pAliq → Aliquota; opSimpNac (PN) → OptanteSN (ver optanteSN).
-//
-//nolint:funlen // REFACTOR(item 9): quebrar por grupo do INI.
 func ToINIAbrasf(p DPSPedido) string {
 	inf := p.InfDPS
 	var b iniBuilder
+	aliq := aliquotaAbrasf(inf.Valores)
+	b.rpsAbrasf(inf)
+	b.prestadorAbrasf(inf.Prest)
+	b.tomador(inf.Toma)
+	b.intermediario(inf.Interm)
+	b.servicoAbrasf(inf.Serv)
+	b.valoresAbrasf(inf.Valores, aliq)
+	b.tributacao(inf.Valores)
+	b.ibscbs(inf.IBSCBS)
+	b.gruposDoServico(inf.Serv)
+	b.gruposDoDocumento(inf)
+	b.itemServico(inf.Serv, inf.Valores, aliq)
+	return b.String()
+}
 
+// aliquotaAbrasf é a Aliquota do RPS: valores.pAliq, e na falta dele a do
+// grupo de tributação municipal.
+func aliquotaAbrasf(v Valores) float64 {
+	if v.PAliq == 0 && v.TribMun != nil {
+		return v.TribMun.PAliq
+	}
+	return v.PAliq
+}
+
+// rpsAbrasf emite [IdentificacaoNFSe], [IdentificacaoRps] e [RpsSubstituido].
+func (b *iniBuilder) rpsAbrasf(inf InfDPS) {
 	b.Secao("IdentificacaoNFSe")
 	b.KV("TipoXML", "RPS")
 
@@ -61,30 +84,24 @@ func ToINIAbrasf(p DPSPedido) string {
 		b.KVOpt("Serie", r.Serie)
 		b.KVOpt("Tipo", r.Tipo)
 	}
+}
 
+// prestadorAbrasf emite [Prestador] com o regime tributário do ABRASF.
+func (b *iniBuilder) prestadorAbrasf(p Prestador) {
 	b.Secao("Prestador")
-	b.pessoaCommon(inf.Prest.Pessoa)
-	b.pessoaPrestador(inf.Prest)
-	if rt := inf.Prest.RegTrib; rt != nil {
+	b.pessoaCommon(p.Pessoa)
+	b.pessoaPrestador(p)
+	if rt := p.RegTrib; rt != nil {
 		b.KV("OptanteSN", strconv.Itoa(optanteSN(rt.OpSimpNac)))
 		b.KVIntOpt("RegimeEspTrib", rt.RegEspTrib)
 		b.KVIntOpt("RegimeApuracaoSN", rt.RegApTribSN)
 		b.KV("IncentivadorCultural", strconv.Itoa(cmp.Or(rt.IncentCultural, 2)))
 		b.KVOpt("DataOptanteSimplesNacional", inifmt.DataBROpt(rt.DataOpSimpNac, b.Local()))
 	}
+}
 
-	if inf.Toma != nil {
-		b.Secao("Tomador")
-		b.pessoaCommon(inf.Toma.Pessoa)
-		b.pessoaTomador(*inf.Toma)
-	}
-	if inf.Interm != nil {
-		b.Secao("Intermediario")
-		b.pessoaCommon(inf.Interm.Pessoa)
-		b.pessoaIntermediario(*inf.Interm)
-	}
-
-	s := inf.Serv
+// servicoAbrasf emite [Servico] do ABRASF.
+func (b *iniBuilder) servicoAbrasf(s Servico) {
 	b.Secao("Servico")
 	b.KVOpt("CodigoMunicipio", fiscal.Primeiro(s.MunIncidencia, s.CMunPrestacao))
 	b.KV("ItemListaServico", fiscal.Primeiro(s.ItemListaServico, s.CServ))
@@ -117,12 +134,11 @@ func ToINIAbrasf(p DPSPedido) string {
 	b.KVIntOpt("ResponsavelRetencao", s.RespRetencao)
 	b.servicoProvedor(s)
 	b.complementosServico(s)
+}
 
-	v := inf.Valores
-	aliq := v.PAliq
-	if aliq == 0 && v.TribMun != nil {
-		aliq = v.TribMun.PAliq
-	}
+// valoresAbrasf emite [Valores] do ABRASF, com as retenções federais que os
+// layouts municipais leem daqui.
+func (b *iniBuilder) valoresAbrasf(v Valores, aliq float64) {
 	b.Secao("Valores")
 	b.KV("ValorServicos", inifmt.Money(v.VServ))
 	// IssRetido (ABRASF) é Sim/Não obrigatório; default 2 (não retido).
@@ -143,13 +159,6 @@ func ToINIAbrasf(p DPSPedido) string {
 		b.KVOpt("ValorCsll", inifmt.MoneyOpt(t.VRetCSLL))
 	}
 	b.valoresProvedor(v)
-
-	b.tributacao(v)
-	b.ibscbs(inf.IBSCBS)
-	b.gruposDoServico(s)
-	b.gruposDoDocumento(inf)
-	b.itemServico(s, v, aliq)
-	return b.String()
 }
 
 // itemServico emite [Itens001]: a LISTA de serviços da NFS-e, derivada do
