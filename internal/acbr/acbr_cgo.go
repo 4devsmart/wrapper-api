@@ -58,15 +58,58 @@ const (
 	sslXMLLibXML2   = "4"
 )
 
+// natFns são as funções nativas que toda ACBrLib exporta com a mesma
+// assinatura, só com o prefixo trocado (NFSE_, NFE_). São elas que a sessão
+// nativa precisa; as operações de cada documento ficam no binding dele.
+type natFns struct {
+	inicializar func(h *C.LibHandle, arqConfig, chave *C.char) C.int
+	finalizar   func(h C.LibHandle) C.int
+	config      func(h C.LibHandle, sec, key, val *C.char) C.int
+	ultRetorno  func(h C.LibHandle, buf *C.char, size *C.int) C.int
+}
+
+// sessaoNativa é o ciclo de vida comum a todas as ACBrLib: Inicializar →
+// config (SSL, fuso, caminhos, certificado) → operação → Finalizar, com a
+// thread fixada e o diretório efêmero apagado no fim. Cada binding embute a
+// sua, com as funções e seções da própria lib.
+type sessaoNativa struct {
+	cfg     config.ACBr
+	fns     natFns
+	prefixo string // prefixo das funções, para as mensagens ("NFSE")
+	secCfg  string // seção da config do documento ("NFSe")
+	secPDF  string // seção da representação gráfica ("DANFSe")
+	schemas string // diretório de schemas XSD; vazio não configura
+	slug    string // prefixo do diretório de sessão ("nfse")
+	arqCfg  string // arquivo de config da sessão ("acbrlibnfse.ini")
+}
+
 type cgoLib struct {
-	cfg config.ACBr
+	s sessaoNativa
 }
 
 var _ NFSeServico = (*cgoLib)(nil)
 
 // newServicos (cgo) liga o binding real da NFSe.
 func newServicos(cfg config.ACBr) *Servicos {
-	return &Servicos{NFSe: &cgoLib{cfg: cfg}}
+	return &Servicos{NFSe: newNFSeLib(cfg)}
+}
+
+func newNFSeLib(cfg config.ACBr) *cgoLib {
+	return &cgoLib{s: sessaoNativa{
+		cfg: cfg,
+		fns: natFns{
+			inicializar: func(h *C.LibHandle, a, k *C.char) C.int { return C.NFSE_Inicializar(h, a, k) },
+			finalizar:   func(h C.LibHandle) C.int { return C.NFSE_Finalizar(h) },
+			config:      func(h C.LibHandle, s, k, v *C.char) C.int { return C.NFSE_ConfigGravarValor(h, s, k, v) },
+			ultRetorno:  func(h C.LibHandle, b *C.char, sz *C.int) C.int { return C.NFSE_UltimoRetorno(h, b, sz) },
+		},
+		prefixo: "NFSE",
+		secCfg:  "NFSe",
+		secPDF:  "DANFSe",
+		schemas: cfg.SchemasPath,
+		slug:    "nfse",
+		arqCfg:  "acbrlibnfse.ini",
+	}}
 }
 
 // timeZonePorUF é o modo tzPCN do ACBr (TTimeZoneModoDeteccao): o offset do
@@ -76,8 +119,8 @@ const timeZonePorUF = "1"
 func (l *cgoLib) Backend() string { return "cgo" }
 
 func (l *cgoLib) Version(_ context.Context) (string, error) {
-	res, err := l.withSession(Sessao{}, func(h C.LibHandle) (Result, error) {
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+	res, err := l.s.run(Sessao{}, func(h C.LibHandle) (Result, error) {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_Versao(h, buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -92,22 +135,22 @@ func (l *cgoLib) Version(_ context.Context) (string, error) {
 }
 
 func (l *cgoLib) Emitir(_ context.Context, t Sessao, iniNFSe string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
-		if code, resp := configCarregarINI(h, iniNFSe); code != 0 {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
+		if code, resp := l.carregarINI(h, iniNFSe); code != 0 {
 			return Result{Codigo: code, Resposta: resp}, fmt.Errorf("NFSE_CarregarINI falhou: %d", code)
 		}
 		// aLote: número do lote de envio (X111 se vazio). "1" para emissão
 		// individual; lotes/numeração avançada ficam para iterações futuras.
 		lote, freeLote := cstrFree("1")
 		defer freeLote()
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			// aModoEnvio=0 (automático conforme provedor), aImprimir=0.
 			return C.NFSE_Emitir(h, lote, 0, C.uchar(0), buf, size)
 		})
 		res := Result{Codigo: code, Resposta: resp}
 		if code == 0 {
 			// XML do documento gerado (índice 0).
-			if _, xml := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			if _, xml := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 				return C.NFSE_ObterXml(h, 0, buf, size)
 			}); xml != "" {
 				res.XML = xml
@@ -126,14 +169,14 @@ func (l *cgoLib) Emitir(_ context.Context, t Sessao, iniNFSe string) (Result, er
 // SalvarPDF), fora do caminho de emissão. Exige o .so com widgetset GTK2 sob
 // Xvfb (o nogui não rasteriza: TBitmap sem backend → SIGSEGV).
 func (l *cgoLib) RenderizarPDF(_ context.Context, t Sessao, xml string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cXML, free := cstrFree(xml)
 		defer free()
 		if code := int(C.NFSE_CarregarXML(h, cXML)); code != 0 {
-			return Result{Codigo: code, Resposta: ultimoRetorno(h, 0)},
+			return Result{Codigo: code, Resposta: l.s.ultimoRetorno(h, 0)},
 				fmt.Errorf("NFSE_CarregarXML falhou: %d", code)
 		}
-		pdf := salvarPDF(h)
+		pdf := l.salvarPDF(h)
 		if len(pdf) == 0 {
 			return Result{}, errors.New("NFSE_SalvarPDF não devolveu PDF")
 		}
@@ -149,10 +192,10 @@ func (l *cgoLib) RenderizarPDF(_ context.Context, t Sessao, xml string) (Result,
 // descobre o desfecho de uma transmissão cuja resposta se perdeu: em vez de
 // reenviar e arriscar duplicar.
 func (l *cgoLib) ConsultarDPSPorChave(_ context.Context, t Sessao, chaveDPS string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		c, free := cstrFree(chaveDPS)
 		defer free()
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ConsultarDPSPorChave(h, c, buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -163,15 +206,15 @@ func (l *cgoLib) ConsultarDPSPorChave(_ context.Context, t Sessao, chaveDPS stri
 // Para a NFS-e o documento gerado é o RPS/DPS (NFSE_ObterXmlRps); o NFSE_ObterXml
 // devolve a NFS-e final, que só existe após a autorização (vazio no preview).
 func (l *cgoLib) MontarXML(_ context.Context, t Sessao, ini string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
-		if code, resp := configCarregarINI(h, ini); code != 0 {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
+		if code, resp := l.carregarINI(h, ini); code != 0 {
 			return Result{Codigo: code, Resposta: resp}, fmt.Errorf("NFSE_CarregarINI falhou: %d", code)
 		}
-		code, xml := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, xml := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ObterXmlRps(h, 0, buf, size)
 		})
 		if xml == "" { // fallback: alguns provedores expõem só o ObterXml
-			code, xml = callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			code, xml = l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 				return C.NFSE_ObterXml(h, 0, buf, size)
 			})
 		}
@@ -190,22 +233,22 @@ func (l *cgoLib) ValidarRegras(context.Context, Sessao, string) (Result, error) 
 // aqui que o provedor assina: a NFS-e não expõe assinatura separada, então a
 // geração entrega a DPS crua e o certificado só é necessário neste ponto.
 func (l *cgoLib) Transmitir(_ context.Context, t Sessao, xml string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cXML, free := cstrFree(xml)
 		defer free()
 		if code := int(C.NFSE_CarregarXML(h, cXML)); code != 0 {
-			return Result{Codigo: code, Resposta: ultimoRetorno(h, 0)},
+			return Result{Codigo: code, Resposta: l.s.ultimoRetorno(h, 0)},
 				fmt.Errorf("NFSE_CarregarXML falhou: %d", code)
 		}
 		lote, freeLote := cstrFree("1")
 		defer freeLote()
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			// aModoEnvio=0 (automático conforme provedor), aImprimir=0.
 			return C.NFSE_Emitir(h, lote, 0, C.uchar(0), buf, size)
 		})
 		res := Result{Codigo: code, Resposta: resp}
 		if code == 0 {
-			if _, x := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			if _, x := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 				return C.NFSE_ObterXml(h, 0, buf, size)
 			}); x != "" {
 				res.XML = x
@@ -219,15 +262,15 @@ func (l *cgoLib) Transmitir(_ context.Context, t Sessao, xml string) (Result, er
 // [CancelarNFSe] (passado diretamente, não via CarregarINI). Em caso de
 // sucesso, tenta capturar o XML do evento gerado (ObterXml índice 0).
 func (l *cgoLib) Cancelar(_ context.Context, t Sessao, iniCancel string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cIni, freeIni := cstrFree(iniCancel)
 		defer freeIni()
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_Cancelar(h, cIni, buf, size)
 		})
 		res := Result{Codigo: code, Resposta: resp}
 		if code == 0 {
-			if _, xml := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			if _, xml := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 				return C.NFSE_ObterXml(h, 0, buf, size)
 			}); xml != "" {
 				res.XML = xml
@@ -247,15 +290,15 @@ func (l *cgoLib) Cancelar(_ context.Context, t Sessao, iniCancel string) (Result
 // (ACBrNFSeXProviderProprio.pas:682). O que o PN implementa é o pedido de
 // registro de evento, e o cancelamento é o tpEvento e101101.
 func (l *cgoLib) EnviarEvento(_ context.Context, t Sessao, ini string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cIni, freeIni := cstrFree(ini)
 		defer freeIni()
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_EnviarEvento(h, cIni, buf, size)
 		})
 		res := Result{Codigo: code, Resposta: resp}
 		if code == 0 {
-			if _, xml := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			if _, xml := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 				return C.NFSE_ObterXml(h, 0, buf, size)
 			}); xml != "" {
 				res.XML = xml
@@ -270,8 +313,8 @@ func (l *cgoLib) EnviarEvento(_ context.Context, t Sessao, ini string) (Result, 
 // certificado: a resposta sai de ConfiguracoesGeral, preenchida quando o
 // provedor foi selecionado pelo CodigoMunicipio.
 func (l *cgoLib) InformacoesProvedor(_ context.Context, t Sessao) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ObterInformacoesProvedor(h, buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -281,8 +324,8 @@ func (l *cgoLib) InformacoesProvedor(_ context.Context, t Sessao) (Result, error
 // salvarPDF chama NFSE_SalvarPDF: gera o DANFSE da nota emitida/carregada e
 // devolve o PDF (decodificado de base64). Best-effort: nil se nao gerar um PDF
 // valido. A resposta e grande (base64), relida via UltimoRetorno por callBuffer.
-func salvarPDF(h C.LibHandle) []byte {
-	code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+func (l *cgoLib) salvarPDF(h C.LibHandle) []byte {
+	code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 		return C.NFSE_SalvarPDF(h, buf, size)
 	})
 	if code != 0 || resp == "" {
@@ -302,8 +345,8 @@ func salvarPDF(h C.LibHandle) []byte {
 // substituição da NFS-e antiga (NFSE_SubstituirNFSe). O componente exige a nota
 // nova carregada antes. Em sucesso captura o XML; o PDF sai sob demanda.
 func (l *cgoLib) SubstituirNFSe(_ context.Context, t Sessao, iniNovaDPS string, sub SubstituicaoNFSe) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
-		if code, resp := configCarregarINI(h, iniNovaDPS); code != 0 {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
+		if code, resp := l.carregarINI(h, iniNovaDPS); code != 0 {
 			return Result{Codigo: code, Resposta: resp}, fmt.Errorf("NFSE_CarregarINI (DPS substituta) falhou: %d", code)
 		}
 		cNum := C.CString(sub.NumeroNFSe)
@@ -318,12 +361,12 @@ func (l *cgoLib) SubstituirNFSe(_ context.Context, t Sessao, iniNovaDPS string, 
 		defer C.free(unsafe.Pointer(cMot))
 		defer C.free(unsafe.Pointer(cLote))
 		defer C.free(unsafe.Pointer(cVerif))
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_SubstituirNFSe(h, cNum, cSerie, cCod, cMot, cLote, cVerif, buf, size)
 		})
 		res := Result{Codigo: code, Resposta: resp}
 		if code == 0 {
-			if _, xml := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			if _, xml := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 				return C.NFSE_ObterXml(h, 0, buf, size)
 			}); xml != "" {
 				res.XML = xml
@@ -336,10 +379,10 @@ func (l *cgoLib) SubstituirNFSe(_ context.Context, t Sessao, iniNovaDPS string, 
 }
 
 func (l *cgoLib) Consultar(_ context.Context, t Sessao, chave string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cChave := C.CString(chave)
 		defer C.free(unsafe.Pointer(cChave))
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ConsultarNFSePorChave(h, cChave, buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -350,16 +393,16 @@ func (l *cgoLib) Consultar(_ context.Context, t Sessao, chave string) (Result, e
 // do patch 0005, que leva o cnpjConsulta; sem, a da lib oficial. A resposta é o
 // INI de [ConsultarDFe] + [Arquivo###].
 func (l *cgoLib) ConsultarDFe(_ context.Context, t Sessao, cnpj string, nsu int) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		if cnpj == "" {
-			code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 				return C.NFSE_ConsultarDFe(h, C.int(nsu), buf, size)
 			})
 			return Result{Codigo: code, Resposta: resp}, nil
 		}
 		cCNPJ := C.CString(cnpj)
 		defer C.free(unsafe.Pointer(cCNPJ))
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ConsultarDFePorCNPJ(h, cCNPJ, C.int(nsu), buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -368,10 +411,10 @@ func (l *cgoLib) ConsultarDFe(_ context.Context, t Sessao, cnpj string, nsu int)
 
 // ConsultarPorNumero consulta a NFS-e pelo número (paginação por pagina≥1).
 func (l *cgoLib) ConsultarPorNumero(_ context.Context, t Sessao, numero string, pagina int) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cn := C.CString(numero)
 		defer C.free(unsafe.Pointer(cn))
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ConsultarNFSePorNumero(h, cn, C.int(pagina), buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -380,12 +423,12 @@ func (l *cgoLib) ConsultarPorNumero(_ context.Context, t Sessao, numero string, 
 
 // ConsultarPorFaixa consulta NFS-e numa faixa de números (paginação).
 func (l *cgoLib) ConsultarPorFaixa(_ context.Context, t Sessao, inicial, final string, pagina int) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		ci := C.CString(inicial)
 		cf := C.CString(final)
 		defer C.free(unsafe.Pointer(ci))
 		defer C.free(unsafe.Pointer(cf))
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ConsultarNFSePorFaixa(h, ci, cf, C.int(pagina), buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -394,7 +437,7 @@ func (l *cgoLib) ConsultarPorFaixa(_ context.Context, t Sessao, inicial, final s
 
 // ConsultarPorRps consulta a NFS-e a partir do RPS que a originou.
 func (l *cgoLib) ConsultarPorRps(_ context.Context, t Sessao, numeroRps, serie, tipo, codVerificacao string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cn := C.CString(numeroRps)
 		cs := C.CString(serie)
 		ct := C.CString(tipo)
@@ -403,7 +446,7 @@ func (l *cgoLib) ConsultarPorRps(_ context.Context, t Sessao, numeroRps, serie, 
 		defer C.free(unsafe.Pointer(cs))
 		defer C.free(unsafe.Pointer(ct))
 		defer C.free(unsafe.Pointer(cv))
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ConsultarNFSePorRps(h, cn, cs, ct, cv, buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -412,12 +455,12 @@ func (l *cgoLib) ConsultarPorRps(_ context.Context, t Sessao, numeroRps, serie, 
 
 // ConsultarSituacao consulta a situação de um lote pelo protocolo/numLote.
 func (l *cgoLib) ConsultarSituacao(_ context.Context, t Sessao, protocolo, numLote string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cp := C.CString(protocolo)
 		cl := C.CString(numLote)
 		defer C.free(unsafe.Pointer(cp))
 		defer C.free(unsafe.Pointer(cl))
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ConsultarSituacao(h, cp, cl, buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -430,17 +473,17 @@ func (l *cgoLib) ConsultarSituacao(_ context.Context, t Sessao, protocolo, numLo
 // é o índice 0) e o XML dela vem junto, como na transmissão. É o único jeito de
 // ter o documento autorizado de um provedor assíncrono.
 func (l *cgoLib) ConsultarLoteRps(_ context.Context, t Sessao, protocolo, numLote string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cp := C.CString(protocolo)
 		cl := C.CString(numLote)
 		defer C.free(unsafe.Pointer(cp))
 		defer C.free(unsafe.Pointer(cl))
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ConsultarLoteRps(h, cp, cl, buf, size)
 		})
 		res := Result{Codigo: code, Resposta: resp}
 		if code == 0 {
-			if c, x := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+			if c, x := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 				return C.NFSE_ObterXml(h, 0, buf, size)
 			}); c == 0 && x != "" {
 				res.XML = x
@@ -451,10 +494,10 @@ func (l *cgoLib) ConsultarLoteRps(_ context.Context, t Sessao, protocolo, numLot
 }
 
 func (l *cgoLib) ObterPDF(_ context.Context, t Sessao, chave string) (Result, error) {
-	return l.withSession(t, func(h C.LibHandle) (Result, error) {
+	return l.s.run(t, func(h C.LibHandle) (Result, error) {
 		cChave := C.CString(chave)
 		defer C.free(unsafe.Pointer(cChave))
-		code, resp := callBuffer(h, func(buf *C.char, size *C.int) C.int {
+		code, resp := l.s.callBuffer(h, func(buf *C.char, size *C.int) C.int {
 			return C.NFSE_ObterDANFSE(h, cChave, buf, size)
 		})
 		return Result{Codigo: code, Resposta: resp}, nil
@@ -463,50 +506,50 @@ func (l *cgoLib) ObterPDF(_ context.Context, t Sessao, chave string) (Result, er
 
 func (l *cgoLib) Close() error { return nil } // sessões são por-chamada; nada a fechar
 
-// withSession inicializa um handle MT com o config da sessão, aplica a
-// configuração, executa fn e finaliza. Fixa a thread do SO durante toda a
-// sequência (a lib não é reentrante por handle).
-func (l *cgoLib) withSession(t Sessao, fn func(h C.LibHandle) (Result, error)) (Result, error) {
+// run inicializa um handle MT com o config da sessão, aplica a configuração,
+// executa fn e finaliza. Fixa a thread do SO durante toda a sequência (a lib
+// não é reentrante por handle).
+func (s *sessaoNativa) run(t Sessao, fn func(h C.LibHandle) (Result, error)) (Result, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	base := l.cfg.IniBasePath
+	base := s.cfg.IniBasePath
 	if base == "" {
 		base = os.TempDir()
 	}
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return Result{}, fmt.Errorf("criando diretório base: %w", err)
 	}
-	// Diretório efêmero por emissão: guarda o config (com o cert em texto puro)
-	// e os XMLs/JSONs que o ACBr salva (PathSalvar). Apagado por inteiro ao
-	// fim da sessão: nada sensível fica em repouso.
-	sessionDir, err := os.MkdirTemp(base, "nfse-"+rotuloDaSessao(t.CNPJ)+"-")
+	// Diretório efêmero por operação: guarda o config (com o cert em texto
+	// puro) e os XMLs/JSONs que o ACBr salva (PathSalvar). Apagado por inteiro
+	// ao fim da sessão: nada sensível fica em repouso.
+	sessionDir, err := os.MkdirTemp(base, s.slug+"-"+rotuloDaSessao(t.CNPJ)+"-")
 	if err != nil {
 		return Result{}, fmt.Errorf("criando diretório de sessão: %w", err)
 	}
 	defer apagarSessao(base, sessionDir)
-	cfgPath := filepath.Join(sessionDir, "acbrlibnfse.ini")
+	cfgPath := filepath.Join(sessionDir, s.arqCfg)
 
 	// Log de depuração do ACBr: o logger é inicializado no Inicializar lendo do
 	// arquivo de config, então gravamos [Principal] LogNivel/LogPath ANTES.
-	if l.cfg.LogPath != "" {
-		_ = os.MkdirAll(l.cfg.LogPath, 0o755)
-		preCfg := "[Principal]\nLogNivel=" + l.cfg.LogNivel + "\nLogPath=" + l.cfg.LogPath + "\n"
+	if s.cfg.LogPath != "" {
+		_ = os.MkdirAll(s.cfg.LogPath, 0o755)
+		preCfg := "[Principal]\nLogNivel=" + s.cfg.LogNivel + "\nLogPath=" + s.cfg.LogPath + "\n"
 		_ = os.WriteFile(cfgPath, []byte(preCfg), 0o644)
 	}
 
-	cArqConfig := C.CString(cfgPath)
-	cChaveCrypt := C.CString("")
-	defer C.free(unsafe.Pointer(cArqConfig))
-	defer C.free(unsafe.Pointer(cChaveCrypt))
+	cArqConfig, freeArq := cstrFree(cfgPath)
+	defer freeArq()
+	cChaveCrypt, freeChave := cstrFree("")
+	defer freeChave()
 
 	var h C.LibHandle
-	if ret := C.NFSE_Inicializar(&h, cArqConfig, cChaveCrypt); ret != 0 {
-		return Result{}, fmt.Errorf("NFSE_Inicializar falhou: código %d", int(ret))
+	if ret := s.fns.inicializar(&h, cArqConfig, cChaveCrypt); ret != 0 {
+		return Result{}, fmt.Errorf("%s_Inicializar falhou: código %d", s.prefixo, int(ret))
 	}
-	defer C.NFSE_Finalizar(h)
+	defer s.fns.finalizar(h)
 
-	if err := applyConfig(h, t, sessionDir, l.cfg.SchemasPath); err != nil {
+	if err := s.applyConfig(h, t, sessionDir); err != nil {
 		return Result{}, err
 	}
 	return fn(h)
@@ -514,7 +557,7 @@ func (l *cgoLib) withSession(t Sessao, fn func(h C.LibHandle) (Result, error)) (
 
 // applyConfig grava as chaves de configuração na instância: SSL para Linux,
 // certificado A1 (se informado) e as chaves adicionais da sessão.
-func applyConfig(h C.LibHandle, t Sessao, savePath, schemasPath string) error {
+func (s *sessaoNativa) applyConfig(h C.LibHandle, t Sessao, savePath string) error {
 	kvs := []ConfigKV{
 		{"DFe", "SSLCryptLib", sslCryptOpenSSL},
 		{"DFe", "SSLHttpLib", sslHTTPOpenSSL},
@@ -527,15 +570,15 @@ func applyConfig(h C.LibHandle, t Sessao, savePath, schemasPath string) error {
 		// horário de verão. Ver GetUTCUF em ACBrUtil.DateTime.pas.
 		{"DFe", "TimeZone.Modo", timeZonePorUF},
 		// Caminho gravável para os XMLs (o default cai no dir do executável,
-		// não-gravável). [NFSe] PathSalvar.
-		{"NFSe", "PathSalvar", savePath},
-		// DANFSE: diretório gravável para o PDF gerado pelo FortesReport. O
-		// SalvarPDF devolve base64, mas a lib também grava no PathPDF.
-		{"DANFSe", "PathPDF", savePath},
+		// não-gravável).
+		{s.secCfg, "PathSalvar", savePath},
+		// Representação gráfica: diretório gravável para o PDF gerado pelo
+		// FortesReport. O SalvarPDF devolve base64, mas a lib também grava aqui.
+		{s.secPDF, "PathPDF", savePath},
 	}
-	// Schemas XSD por provedor (validação). Interno: o cliente não informa isso.
-	if schemasPath != "" {
-		kvs = append(kvs, ConfigKV{"NFSe", "PathSchemas", schemasPath})
+	// Schemas XSD (validação). Interno: o cliente não informa isso.
+	if s.schemas != "" {
+		kvs = append(kvs, ConfigKV{s.secCfg, "PathSchemas", s.schemas})
 	}
 	if t.PFXBase64 != "" {
 		kvs = append(kvs,
@@ -546,67 +589,68 @@ func applyConfig(h C.LibHandle, t Sessao, savePath, schemasPath string) error {
 	kvs = append(kvs, t.Config...)
 
 	for _, kv := range kvs {
-		if code := configGravarValor(h, kv); code != 0 {
+		if code := s.configGravarValor(h, kv); code != 0 {
 			return fmt.Errorf("ConfigGravarValor [%s]%s falhou: %d", kv.Section, kv.Key, code)
 		}
 	}
 	return nil
 }
 
-func configGravarValor(h C.LibHandle, kv ConfigKV) int {
-	cs := C.CString(kv.Section)
-	ck := C.CString(kv.Key)
-	cv := C.CString(kv.Value)
-	defer C.free(unsafe.Pointer(cs))
-	defer C.free(unsafe.Pointer(ck))
-	defer C.free(unsafe.Pointer(cv))
-	return int(C.NFSE_ConfigGravarValor(h, cs, ck, cv))
-}
-
-func configCarregarINI(h C.LibHandle, ini string) (int, string) {
-	cIni, freeIni := cstrFree(ini)
-	defer freeIni()
-	code := int(C.NFSE_CarregarINI(h, cIni))
-	if code != 0 {
-		return code, ultimoRetorno(h, 0)
-	}
-	return 0, ""
+func (s *sessaoNativa) configGravarValor(h C.LibHandle, kv ConfigKV) int {
+	cs, freeS := cstrFree(kv.Section)
+	defer freeS()
+	ck, freeK := cstrFree(kv.Key)
+	defer freeK()
+	cv, freeV := cstrFree(kv.Value)
+	defer freeV()
+	return int(s.fns.config(h, cs, ck, cv))
 }
 
 // callBuffer aplica a convenção de buffer da ACBrLib (mesma do SDK oficial):
 // chama com um buffer de bufferLen; se esTamanho > bufferLen, a resposta é
-// maior e é relida via NFSE_UltimoRetorno. Em caso de erro sem conteúdo no
+// maior e é relida via UltimoRetorno. Em caso de erro sem conteúdo no
 // buffer, busca a mensagem no último retorno.
-func callBuffer(h C.LibHandle, call func(buf *C.char, size *C.int) C.int) (int, string) {
+func (s *sessaoNativa) callBuffer(h C.LibHandle, call func(buf *C.char, size *C.int) C.int) (int, string) {
 	buf := make([]byte, bufferLen+1)
 	size := C.int(bufferLen)
 	ret := int(call((*C.char)(unsafe.Pointer(&buf[0])), &size))
 
 	var resp string
 	if int(size) > bufferLen {
-		resp = ultimoRetorno(h, int(size))
+		resp = s.ultimoRetorno(h, int(size))
 	} else {
 		resp = cstr(buf)
 	}
 	if ret != 0 && resp == "" {
-		resp = ultimoRetorno(h, 0)
+		resp = s.ultimoRetorno(h, 0)
 	}
 	return ret, resp
 }
 
-// ultimoRetorno lê NFSE_UltimoRetorno com dimensionamento (hint do tamanho).
-func ultimoRetorno(h C.LibHandle, hint int) string {
+// ultimoRetorno lê o UltimoRetorno da lib com dimensionamento (hint do tamanho).
+func (s *sessaoNativa) ultimoRetorno(h C.LibHandle, hint int) string {
 	n := max(hint, bufferLen)
 	buf := make([]byte, n+1)
 	size := C.int(n)
-	C.NFSE_UltimoRetorno(h, (*C.char)(unsafe.Pointer(&buf[0])), &size)
+	s.fns.ultRetorno(h, (*C.char)(unsafe.Pointer(&buf[0])), &size)
 	if int(size) > n { // resposta maior que o hint: realoca uma vez
 		n = int(size)
 		buf = make([]byte, n+1)
 		size = C.int(n)
-		C.NFSE_UltimoRetorno(h, (*C.char)(unsafe.Pointer(&buf[0])), &size)
+		s.fns.ultRetorno(h, (*C.char)(unsafe.Pointer(&buf[0])), &size)
 	}
 	return cstr(buf)
+}
+
+// carregarINI é o NFSE_CarregarINI com a mensagem do último retorno na falha.
+func (l *cgoLib) carregarINI(h C.LibHandle, ini string) (int, string) {
+	cIni, freeIni := cstrFree(ini)
+	defer freeIni()
+	code := int(C.NFSE_CarregarINI(h, cIni))
+	if code != 0 {
+		return code, l.s.ultimoRetorno(h, 0)
+	}
+	return 0, ""
 }
 
 // cstrFree aloca uma C string e devolve o ponteiro + a função que a libera (use
