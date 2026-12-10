@@ -33,6 +33,9 @@ import (
 func ToINIAbrasf(p DPSPedido) string {
 	inf := p.InfDPS
 	var b iniBuilder
+	// O fuso é o da UF do prestador: é por ela que a lib carimba o offset das
+	// datas, e com outro o XML declararia um instante diferente do pedido.
+	b.NaUF(inf.Prest.UF)
 	aliq := aliquotaAbrasf(inf.Valores)
 	b.rpsAbrasf(inf)
 	b.prestadorAbrasf(inf.Prest)
@@ -66,7 +69,8 @@ func (b *iniBuilder) rpsAbrasf(inf InfDPS) {
 	b.KV("Numero", inf.NDPS)
 	b.KV("Serie", inf.Serie)
 	b.KV("Tipo", "1") // 1 = RPS
-	b.KV("DataEmissao", inifmt.DataBR(inf.DhEmi, b.Local()))
+	// Com a hora: DataBR a cortava, e toda DPS saía às 00:00:00.
+	b.KV("DataEmissao", b.DataHora(inf.DhEmi))
 	b.KV("Competencia", inifmt.DataBR(inf.DCompet, b.Local()))
 	b.KV("Status", "1") // 1 = normal (não cancelado)
 	b.KV("NaturezaOperacao", strconv.Itoa(cmp.Or(inf.Serv.NaturezaOperacao, 1)))

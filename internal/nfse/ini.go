@@ -41,6 +41,9 @@ func nbs(s string) string {
 func ToINI(p DPSPedido) string {
 	inf := p.InfDPS
 	var b iniBuilder
+	// O fuso é o da UF do prestador: é por ela que a lib carimba o offset das
+	// datas, e com outro o XML declararia um instante diferente do pedido.
+	b.NaUF(inf.Prest.UF)
 	b.rpsPN(inf)
 	b.prestadorPN(inf.Prest)
 	b.tomador(inf.Toma)
@@ -62,7 +65,8 @@ func (b *iniBuilder) rpsPN(inf InfDPS) {
 	b.Secao("IdentificacaoRps")
 	b.KV("Numero", inf.NDPS)
 	b.KV("Serie", inf.Serie)
-	b.KV("DataEmissao", inifmt.DataBR(inf.DhEmi, b.Local()))
+	// Com a hora: DataBR a cortava, e toda DPS saía às 00:00:00.
+	b.KV("DataEmissao", b.DataHora(inf.DhEmi))
 	b.KV("Competencia", inifmt.DataBR(inf.DCompet, b.Local()))
 	b.KV("verAplic", cmp.Or(inf.VerAplic, versao.Emissor()))
 	b.KV("tpEmit", strconv.Itoa(cmp.Or(inf.TpEmit, 1)))
